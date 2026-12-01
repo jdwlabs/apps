@@ -1,9 +1,17 @@
-# Last matching pattern wins; keep the catch-all first.
-* @jdwillmsen
+# Last matching pattern wins.
+# No catch-all: app code and dependency bumps merge on CI plus agent review,
+# and risk tiers still route auth, secrets and prd changes to the owner.
 
-# CI/CD workflows control release and delivery; changes need owner review.
-/.github/workflows/ @jdwillmsen
+# CI/CD, repo settings and this file decide how everything else ships.
+/.github/ @jdwillmsen
+/renovate.json @jdwillmsen
 
 # Shared libraries fan out to every app that consumes them.
-/libs/backend/ @jdwillmsen
-/libs/frontend/ @jdwillmsen
+/libs/ @jdwillmsen
+
+# Agent rules govern what agents may do here.
+/AGENTS.md @jdwillmsen
+/AGENT.md @jdwillmsen
+/CLAUDE.md @jdwillmsen
+/GEMINI.md @jdwillmsen
+/.claude/ @jdwillmsen
