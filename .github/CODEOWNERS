@@ -6,6 +6,13 @@
 /.github/ @jdwillmsen
 /renovate.json @jdwillmsen
 
+# The release job runs these with the release App key on main, and
+# update-app.sh merges version bumps into the deployments repo.
+/nx.json @jdwillmsen
+/scripts/ @jdwillmsen
+/tools/ @jdwillmsen
+/apps/**/project.json @jdwillmsen
+
 # Shared libraries fan out to every app that consumes them.
 /libs/ @jdwillmsen
 
