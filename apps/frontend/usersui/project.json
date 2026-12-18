@@ -4,7 +4,7 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "apps/frontend/usersui/src",
-  "tags": ["type:app", "scope:usersui", "framework:angular"],
+  "tags": ["type:app", "scope:usersui", "framework:angular", "delivery:chart"],
   "release": {
     "version": {
       "versionActions": "./tools/release/tag-only-version-actions.ts"
@@ -166,9 +166,6 @@
         ],
         "parallel": false
       }
-    },
-    "update-app": {
-      "command": "bash scripts/update-app.sh charts/usersui/Chart.yaml \"$(bash scripts/resolve-version.sh usersui)\" {projectName}"
     },
     "update-description": {
       "command": "bash scripts/update-description.sh jdwlabs/usersui {projectRoot}/README.docker.md"

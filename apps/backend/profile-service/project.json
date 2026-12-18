@@ -3,7 +3,12 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "apps/backend/profile-service",
-  "tags": ["type:app", "scope:profile-service", "framework:go"],
+  "tags": [
+    "type:app",
+    "scope:profile-service",
+    "framework:go",
+    "delivery:chart"
+  ],
   "release": {
     "version": {
       "versionActions": "./tools/release/tag-only-version-actions.ts"
@@ -83,9 +88,6 @@
         ],
         "parallel": false
       }
-    },
-    "update-app": {
-      "command": "bash scripts/update-app.sh charts/profile-service/Chart.yaml \"$(bash scripts/resolve-version.sh profile-service)\" {projectName}"
     },
     "update-description": {
       "command": "bash scripts/update-description.sh jdwlabs/profile-service {projectRoot}/README.docker.md"
