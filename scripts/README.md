@@ -15,7 +15,6 @@ All scripts are executable and accept arguments described in the usage comment a
 | `resolve-version.sh`    | Print a project's released version, from `RELEASE_VERSION` or the matching git tag                                                    |
 | `restore-config.sh`     | Restore `config.json` to its development defaults after a build                                                                       |
 | `restore-version.sh`    | Put the `public/VERSION` development placeholder back after an image build                                                            |
-| `update-app.sh`         | Open a pull request that bumps the `appVersion` in a Helm `Chart.yaml` to match the released semver tag, then merge it                |
 | `update-description.sh` | Sync a DockerHub repo's Overview from that image's `README.docker.md` (needs `DOCKERHUB_USERNAME`/`DOCKERHUB_PASSWORD`)               |
 
 ### resolve-version.sh
@@ -35,21 +34,6 @@ version, so there is no manifest to fall back to and no placeholder worth
 publishing.
 
 Tests run offline against throwaway git repos: `bash scripts/tests/resolve-version.test.sh`
-
-### update-app.sh
-
-`update-app.sh <chart_file_path> <version> <project_name>`
-
-Opens an auto-merging pull request on `jdwlabs/deployments` that sets the chart's
-`appVersion`. Requires `gh` and `jq`, and a token from either
-`GH_APP_ID` + `GH_APP_PRIVATE_KEY` or `DEPLOYMENTS_TOKEN`.
-
-Every mutation goes through the GitHub API rather than a clone, so the commit is
-minted server-side under the App's identity. Reruns are idempotent: the branch is
-rebuilt from the current `main` tip, and a chart that already pins the requested
-version is left untouched.
-
-Tests run offline with a stubbed `gh`: `bash scripts/tests/update-app.test.sh`
 
 ## Docker
 

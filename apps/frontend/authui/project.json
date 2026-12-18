@@ -4,7 +4,7 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "apps/frontend/authui/src",
-  "tags": ["type:app", "scope:authui", "framework:angular"],
+  "tags": ["type:app", "scope:authui", "framework:angular", "delivery:chart"],
   "release": {
     "version": {
       "versionActions": "./tools/release/tag-only-version-actions.ts"
@@ -166,9 +166,6 @@
         ],
         "parallel": false
       }
-    },
-    "update-app": {
-      "command": "bash scripts/update-app.sh charts/authui/Chart.yaml \"$(bash scripts/resolve-version.sh authui)\" {projectName}"
     },
     "update-description": {
       "command": "bash scripts/update-description.sh jdwlabs/authui {projectRoot}/README.docker.md"

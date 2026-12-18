@@ -2,7 +2,12 @@
   "name": "usersrole",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/backend/usersrole/src",
-  "tags": ["type:app", "scope:usersrole", "framework:springboot"],
+  "tags": [
+    "type:app",
+    "scope:usersrole",
+    "framework:springboot",
+    "delivery:chart"
+  ],
   "release": {
     "version": {
       "versionActions": "./tools/release/tag-only-version-actions.ts"
@@ -48,9 +53,6 @@
         "cwd": "{workspaceRoot}",
         "command": "node {projectRoot}/scripts/check-contract-drift.mjs"
       }
-    },
-    "update-app": {
-      "command": "bash scripts/update-app.sh charts/usersrole/Chart.yaml \"$(bash scripts/resolve-version.sh usersrole)\" {projectName}"
     },
     "update-description": {
       "command": "bash scripts/update-description.sh jdwlabs/usersrole {projectRoot}/README.docker.md"

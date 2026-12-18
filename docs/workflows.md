@@ -124,7 +124,7 @@ is shipping the same way:
 "$(bash scripts/resolve-version.sh servicediscovery)"
 ```
 
-That expression backs both `build-image` and `update-app`. In CI the deliver
+That expression backs `build-image`; the chart bump takes the same version from the matrix. In CI the deliver
 matrix passes `RELEASE_VERSION` instead, because that job checks out a single
 commit with no tags fetched; `resolve-version.sh` prefers it and falls back to
 the tags for a local or manual run. It aborts rather than guessing — an image
