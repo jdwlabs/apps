@@ -22,6 +22,7 @@ var defaultDataLossAlerts = []string{
 	"WorldCorruptionReported",
 	"WorldCorruptionLogged",
 	"WorldArchiveShrank",
+	"WorldArchiveChunksDropped",
 	"WorldGuardHeld",
 	"WorldGuardWouldHold",
 }

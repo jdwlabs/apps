@@ -28,6 +28,7 @@ func TestDatalossPolicy(t *testing.T) {
 	}{
 		{"chunks lost", lossAlert("JdwillmsenMinecraftWorldChunksLost", "a", "", ""), true},
 		{"unprefixed name", lossAlert("WorldArchiveShrank", "a", "", ""), true},
+		{"archive chunks dropped", lossAlert("JdwillmsenMinecraftWorldArchiveChunksDropped", "a", "", ""), true},
 		{"guard would hold", lossAlert("JdwillmsenMinecraftWorldGuardWouldHold", "a", "", ""), true},
 		{"unrelated alert", lossAlert("TempoNoSpansReceived", "a", "", ""), false},
 		{"opt-in label", Alert{Labels: map[string]string{"alertname": "Custom", "dataloss": "true"}}, true},
