@@ -45,6 +45,8 @@ type Minter struct {
 	// SecretKeyBase64 is the base64 of the HMAC key, byte-identical to the JVM's
 	// app.jwt.secret-key.
 	SecretKeyBase64 string
+	// KeyID is written as the kid header when set.
+	KeyID string
 	// IssuerOrigin is the scheme://host:port of the request that mints the
 	// token. The JVM stamps it into aud verbatim and into iss with
 	// /auth/authenticate appended.
@@ -143,6 +145,9 @@ func (m Minter) MintRaw(alg string, claims map[string]any) (string, error) {
 	// golang-jwt adds by default keeps a minted token byte-identical to a JVM
 	// one, which is what makes the checked-in fixtures comparable at all.
 	token.Header = map[string]any{"alg": alg}
+	if m.KeyID != "" {
+		token.Header["kid"] = m.KeyID
+	}
 	signed, err := token.SignedString(key)
 	if err != nil {
 		return "", fmt.Errorf("sign token: %w", err)
