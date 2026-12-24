@@ -27,33 +27,73 @@ function containerName(remoteName: string): string {
     .replace(/[^a-zA-Z0-9_$]/g, '_');
 }
 
-export function setRemoteDefinitions(
-  definitions: Record<string, string>,
-): void {
-  registerRemotes(
-    Object.entries(definitions).map(([name, url]) => {
-      const entry = remoteEntryUrl(url);
-      return {
-        name: containerName(name),
-        entry,
-        // A manifest carries its own type; a bare entry file is an ES module.
-        ...(new URL(entry).pathname.endsWith('.json')
-          ? {}
-          : { type: 'module' as const }),
-      };
-    }),
-    { force: true },
-  );
+/**
+ * Takes the runtime as an argument so a test can hand it a fake: the unit-test
+ * builder bundles each spec, which leaves vi.mock no module boundary to replace.
+ */
+export function createRemoteFederation(
+  runtime: {
+    loadRemote: typeof loadRemote;
+    registerRemotes: typeof registerRemotes;
+  } = { loadRemote, registerRemotes },
+) {
+  const definitions = new Map<string, string>();
+  const registeredEntries = new Map<string, string>();
+
+  function register(name: string): void {
+    const url = definitions.get(name);
+    if (url === undefined) {
+      throw new Error(`Remote ${name} has no definition`);
+    }
+    const entry = remoteEntryUrl(url);
+    if (registeredEntries.get(name) === entry) {
+      return;
+    }
+    runtime.registerRemotes(
+      [
+        {
+          name,
+          entry,
+          // A manifest carries its own type; a bare entry file is an ES module.
+          ...(new URL(entry).pathname.endsWith('.json')
+            ? {}
+            : { type: 'module' as const }),
+        },
+      ],
+      { force: true },
+    );
+    registeredEntries.set(name, entry);
+  }
+
+  return {
+    /**
+     * Only records where each remote lives. A registered remote takes part in
+     * shared-version resolution at once, and one built against another Angular
+     * version makes that throw. Registering before bootstrap would let a single
+     * mismatched remote blank the whole shell, so it waits until the remote is
+     * opened and the failure can only reach that remote's own route.
+     */
+    setRemoteDefinitions(remotes: Record<string, string>): void {
+      for (const [name, url] of Object.entries(remotes)) {
+        definitions.set(containerName(name), url);
+      }
+    },
+
+    async loadRemoteModule<T = Record<string, unknown>>(
+      remoteName: string,
+      moduleName: string,
+    ): Promise<T> {
+      const name = containerName(remoteName);
+      register(name);
+      const id = `${name}/${moduleName.replace(/^\.\//, '')}`;
+      const loaded = await runtime.loadRemote<T>(id);
+      if (!loaded) {
+        throw new Error(`Remote module ${id} could not be loaded`);
+      }
+      return loaded;
+    },
+  };
 }
 
-export async function loadRemoteModule<T = Record<string, unknown>>(
-  remoteName: string,
-  moduleName: string,
-): Promise<T> {
-  const id = `${containerName(remoteName)}/${moduleName.replace(/^\.\//, '')}`;
-  const loaded = await loadRemote<T>(id);
-  if (!loaded) {
-    throw new Error(`Remote module ${id} could not be loaded`);
-  }
-  return loaded;
-}
+export const { setRemoteDefinitions, loadRemoteModule } =
+  createRemoteFederation();
