@@ -21,7 +21,8 @@ database/authdb/
 ├── project.json         # Nx project definition and targets
 └── src/
     ├── 00_schema.sql    # SQL schema definitions (tables, relations, constraints)
-    └── 01_data.sql      # Initial seed data (e.g., default roles, users)
+    ├── 01_data.sql      # Initial seed data (e.g., default roles, users)
+    └── 02_system_password.sh  # Optional system account password
 ```
 
 ---
@@ -99,10 +100,21 @@ Password: postgres
 
 ---
 
+## 🔑 System Account
+
+The seeded `system@jdwlabs.com` account cannot sign in. Set `AUTHDB_SYSTEM_PASSWORD` when the
+data directory is first created to enable it locally; see [README.docker.md](README.docker.md#system-account).
+A volume created by an older image still holds the old public password. Remove the container, then the
+volume: `docker volume rm authdb-data` for `nx run authdb` or `docker volume rm jdw_authdb-data` for the
+compose stack.
+
+---
+
 ## 📄 SQL Files
 
 - `00_schema.sql` – defines all tables, relationships, constraints, etc.
 - `01_data.sql` – seed data like default roles, admin users, permissions, etc.
+- `02_system_password.sh` – sets the system account's password when `AUTHDB_SYSTEM_PASSWORD` is set.
 
 These are executed automatically during container initialization.
 
