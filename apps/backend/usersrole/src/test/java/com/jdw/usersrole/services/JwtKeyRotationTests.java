@@ -215,7 +215,7 @@ class JwtKeyRotationTests {
                         "app.jwt.key-set=" + keySet,
                         "app.jwt.signing-key-id=" + signingId)
                 .run(context -> {
-                    assertThat(context).hasFailed();
+                    assertThat(context).as(name).hasFailed();
                     Throwable failure = context.getStartupFailure();
                     String chain = Stream.iterate(failure, t -> t != null, Throwable::getCause)
                             .map(Throwable::toString)
