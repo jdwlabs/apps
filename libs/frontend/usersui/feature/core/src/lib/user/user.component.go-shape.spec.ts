@@ -5,7 +5,6 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ENVIRONMENT } from '@jdw/frontend-shared-util';
 import { UserComponent } from './user.component';
 
@@ -47,7 +46,7 @@ describe('UserComponent against a user that only carries profileId', () => {
 
   function create(user: object, profileReply?: () => void) {
     TestBed.configureTestingModule({
-      imports: [UserComponent, NoopAnimationsModule],
+      imports: [UserComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

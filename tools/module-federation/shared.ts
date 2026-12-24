@@ -85,7 +85,6 @@ export function sharedModules(
 }
 
 export const commonShared = [
-  '@angular/animations/browser',
   '@angular/cdk/a11y',
   '@angular/cdk/bidi',
   '@angular/cdk/coercion',
@@ -116,7 +115,6 @@ export const commonShared = [
   '@angular/material/toolbar',
   '@angular/material/tooltip',
   '@angular/platform-browser',
-  '@angular/platform-browser/animations',
   '@angular/router',
   '@jdw/frontend-shared-data-access',
   '@jdw/frontend-shared-ui',
