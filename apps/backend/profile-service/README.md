@@ -48,21 +48,22 @@ would not.
 The datasource and signing key are read from the variables `usersrole` reads, so
 one chart value feeds both services through the cutover.
 
-| Variable                               | Default                          | Purpose                                                           |
-| -------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| `UR_JWT_SECRET_KEY`                    | _required_                       | Base64 HMAC key, byte-identical to the JVM's `app.jwt.secret-key` |
-| `UR_PG_DATASOURCE_URL`                 | _required_                       | The JDBC URL Spring reads; translated to a libpq URL at startup   |
-| `UR_PG_USERNAME`                       | —                                | Database user                                                     |
-| `UR_PG_PASSWORD`                       | —                                | Database password                                                 |
-| `PS_PORT`                              | `8080`                           | Listen port                                                       |
-| `PS_JWT_ISSUER_ORIGIN`                 | _required_                       | `scheme://host:port` the tokens are minted from                   |
-| `PS_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                            | `true` accepts any issuer; refused alongside the variable above   |
-| `PS_DB_MAX_CONNECTIONS`                | `5`                              | Pool ceiling                                                      |
-| `PS_DB_MIN_CONNECTIONS`                | `2`                              | Pool floor                                                        |
-| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | `http://*:[*]`, `https://*:[*]`  | Spring's allowed-origin pattern syntax                            |
-| `PS_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists | Preflight `Access-Control-Allow-Methods`                          |
-| `PS_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`  | Preflight `Access-Control-Allow-Headers`                          |
-| `PS_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                             | Drain window on `SIGTERM`                                         |
+| Variable                               | Default                                     | Purpose                                                                                                           |
+| -------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `UR_JWT_SECRET_KEY`                    | _required_ unless `UR_JWT_KEYS` replaces it | Base64 HMAC key, byte-identical to the JVM's `app.jwt.secret-key`                                                 |
+| `UR_JWT_KEYS`                          | unset                                       | Keyed secrets, see the [key rotation runbook](https://github.com/jdwlabs/apps/blob/main/docs/jwt-key-rotation.md) |
+| `UR_PG_DATASOURCE_URL`                 | _required_                                  | The JDBC URL Spring reads; translated to a libpq URL at startup                                                   |
+| `UR_PG_USERNAME`                       | —                                           | Database user                                                                                                     |
+| `UR_PG_PASSWORD`                       | —                                           | Database password                                                                                                 |
+| `PS_PORT`                              | `8080`                                      | Listen port                                                                                                       |
+| `PS_JWT_ISSUER_ORIGIN`                 | _required_                                  | `scheme://host:port` the tokens are minted from                                                                   |
+| `PS_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                                       | `true` accepts any issuer; refused alongside the variable above                                                   |
+| `PS_DB_MAX_CONNECTIONS`                | `5`                                         | Pool ceiling                                                                                                      |
+| `PS_DB_MIN_CONNECTIONS`                | `2`                                         | Pool floor                                                                                                        |
+| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | `http://*:[*]`, `https://*:[*]`             | Spring's allowed-origin pattern syntax                                                                            |
+| `PS_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists            | Preflight `Access-Control-Allow-Methods`                                                                          |
+| `PS_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`             | Preflight `Access-Control-Allow-Headers`                                                                          |
+| `PS_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                                        | Drain window on `SIGTERM`                                                                                         |
 
 Starting without an expected issuer is a failure rather than a default: an unset
 value is far more often an oversight than a decision, and the failure it causes —

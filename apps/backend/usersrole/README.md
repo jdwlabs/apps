@@ -59,6 +59,9 @@ UR_PG_USERNAME=<POSTGRES USERNAME>
 UR_PG_PASSWORD=<POSTGRES PASSWORD>
 ```
 
+`UR_JWT_KEYS` and `UR_JWT_SIGNING_KEY_ID` are optional; see the
+[key rotation runbook](../../../docs/jwt-key-rotation.md).
+
 ---
 
 ## 🚀 Running the Application
