@@ -1,0 +1,9 @@
+Reset your password
+
+Someone asked to reset the password for the account using this address.
+
+{{.Link}}
+
+The link expires in {{.ExpiresInMinutes}} minutes and works once.
+
+If you did not ask for this, you can ignore this message. Your password has not changed.
