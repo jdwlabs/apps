@@ -18,7 +18,6 @@
       "@jdw/frontend-authui-feature-core": [
         "libs/frontend/authui/feature/core/src/index.ts"
       ],
-      "@jdw/frontend-authui-util": ["libs/frontend/authui/util/src/index.ts"],
       "@jdw/frontend-container-data-access": [
         "libs/frontend/container/data-access/src/index.ts"
       ],
