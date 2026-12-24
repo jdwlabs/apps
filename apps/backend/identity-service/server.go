@@ -40,6 +40,8 @@ type ServerConfig struct {
 	Verifier *auth.Verifier
 	Minter   *minter
 	CORS     servicehttp.CORS
+	// PublicSignUpEnabled opens POST /auth/user.
+	PublicSignUpEnabled bool
 	// Version is the image version /actuator/info reports. It is a field rather
 	// than a read inside NewServer so a test sets it without touching the
 	// process environment.
@@ -81,7 +83,8 @@ func NewServer(config ServerConfig) (*Server, error) {
 		// ProfileIDForUser is deliberately unset: no operation in this contract
 		// authorizes on a profile id, so there is no fallback to resolve and no
 		// reason for this service to read auth.profiles on an authorization path.
-		authorizer: authz.Authorizer{},
+		authorizer:          authz.Authorizer{},
+		publicSignUpEnabled: config.PublicSignUpEnabled,
 	}
 	operations := api.operations()
 

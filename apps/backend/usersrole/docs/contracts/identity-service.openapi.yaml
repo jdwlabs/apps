@@ -226,6 +226,9 @@ paths:
         note: |
           Reachable without a token. The created row is audited as created by
           user id 1 — `UserService.createUser(dto)` hard-codes that requester id.
+          Answers 403 with no body while public sign-up is closed, which is the
+          default; `UR_PUBLIC_SIGN_UP_ENABLED` opens it in the JVM service and
+          `ID_PUBLIC_SIGN_UP_ENABLED` in the Go one.
       requestBody:
         required: true
         content:
@@ -243,6 +246,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Public sign-up is closed. No body, and nothing about the address is revealed.
         '409':
           $ref: '#/components/responses/Conflict'
 
@@ -275,13 +280,12 @@ paths:
     post:
       tags: [users]
       operationId: createUser
-      summary: Create a user as an authenticated caller.
+      summary: Create a user as an administrator.
       x-authorization:
-        rule: AUTHENTICATED
-        preAuthorize: null
+        rule: ADMIN
+        preAuthorize: "hasAuthority('ADMIN')"
         note: |
-          No method-level predicate — any authenticated principal may create a
-          user. The bearer token also supplies the audit requester: the handler
+          The bearer token also supplies the audit requester: the handler
           reads the `Authorization` header itself to resolve the creating user id
           rather than taking it from the security context.
       parameters:
@@ -303,6 +307,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
 

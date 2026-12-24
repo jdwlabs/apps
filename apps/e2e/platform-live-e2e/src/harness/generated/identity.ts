@@ -46,7 +46,7 @@ export interface paths {
         /** List users, one page at a time. */
         get: operations["getAllUsers"];
         put?: never;
-        /** Create a user as an authenticated caller. */
+        /** Create a user as an administrator. */
         post: operations["createUser"];
         delete?: never;
         options?: never;
@@ -565,6 +565,13 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            /** @description Public sign-up is closed. No body, and nothing about the address is revealed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             409: components["responses"]["Conflict"];
         };
     };
@@ -640,6 +647,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
         };
     };

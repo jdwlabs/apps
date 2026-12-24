@@ -66,6 +66,10 @@ from a frontend on localhost, set:
 UR_CORS_ALLOWED_ORIGIN_PATTERNS='https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
 ```
 
+Public sign-up (`POST /auth/user`) answers 403 unless
+`UR_PUBLIC_SIGN_UP_ENABLED=true`. Admins create accounts through
+`POST /api/users`.
+
 ---
 
 ## 🚀 Running the Application

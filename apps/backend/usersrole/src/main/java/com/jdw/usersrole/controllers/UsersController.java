@@ -48,6 +48,7 @@ public class UsersController {
         return ResponseEntity.ok(user);
     }
 
+    @PreAuthorize("hasAuthority('ADMIN')")
     @PostMapping
     public ResponseEntity<User> createUser(@Valid @RequestBody UserRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader) {
         log.trace("Creating user {}", user.emailAddress());

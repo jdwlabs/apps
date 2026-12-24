@@ -184,6 +184,9 @@ func parityServerWithVersion(t *testing.T, store Store, version string) http.Han
 		Verifier: parityVerifier(t),
 		Minter:   parityMinter(t),
 		CORS:     springShapedCORS(),
+		// Open, because these cases measure the contract of a registration that
+		// runs. The closed default has its own test.
+		PublicSignUpEnabled: true,
 	})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
@@ -342,7 +345,7 @@ func parityCases() []parityCase {
 		},
 		{
 			operation: "createUser", method: http.MethodPost, path: "/api/users",
-			rule: authz.RuleAuthenticated, successStatus: http.StatusCreated, body: jsonBody(validUserBody),
+			rule: authz.RuleAdmin, successStatus: http.StatusCreated, body: jsonBody(validUserBody),
 		},
 		{
 			operation: "getUserById", method: http.MethodGet, path: "/api/users/1",

@@ -32,6 +32,7 @@ func newLiveService(t *testing.T) *liveService {
 	store, _ := newTestStore(t)
 	server, err := NewServer(ServerConfig{
 		Store: store, Verifier: parityVerifier(t), Minter: parityMinter(t), CORS: springShapedCORS(),
+		PublicSignUpEnabled: true,
 	})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)

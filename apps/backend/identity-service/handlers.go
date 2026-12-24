@@ -42,6 +42,8 @@ type handlers struct {
 	store      Store
 	minter     *minter
 	authorizer authz.Authorizer
+	// publicSignUpEnabled opens registerUser; the zero value keeps it closed.
+	publicSignUpEnabled bool
 }
 
 // Operation is one served operation together with the contract rule that
@@ -71,7 +73,7 @@ func (h *handlers) operations() []Operation {
 		},
 		{
 			Method: http.MethodPost, Pattern: "/api/users",
-			Rule: authz.RuleAuthenticated, Handler: h.createUser,
+			Rule: authz.RuleAdmin, Handler: h.createUser,
 		},
 		{
 			Method: http.MethodGet, Pattern: "/api/users/{userId}",
@@ -190,16 +192,23 @@ func (h *handlers) registerUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.publicSignUpEnabled {
+		// Refused before any lookup, so the answer never reveals whether the
+		// address already has an account.
+		slog.Info("a sign-up was refused because public sign-up is closed")
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
 	h.create(w, r, request, registrationRequesterID)
 }
 
-// createUser is the same write for an authenticated caller, audited to them.
+// createUser is the same write for an administrator, audited to them.
 func (h *handlers) createUser(w http.ResponseWriter, r *http.Request) {
 	request, ok := decode[UserRequest](w, r)
 	if !ok {
 		return
 	}
-	if !h.authorize(w, r, authz.RuleAuthenticated, authz.Subject{}) {
+	if !h.authorize(w, r, authz.RuleAdmin, authz.Subject{}) {
 		return
 	}
 	actor, ok := actingUser(w, r)

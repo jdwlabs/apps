@@ -9,6 +9,7 @@ services:
       - ENVIRONMENT=LOCAL
       - SERVICE_DISCOVERY_BASE_URL=http://localhost:9000
       - AUTH_BASE_URL=http://localhost:8080
+      - PUBLIC_SIGN_UP_ENABLED=true
 
   jdw-authui:
     image: jdwlabs/authui:latest
@@ -18,6 +19,7 @@ services:
     environment:
       - ENVIRONMENT=LOCAL
       - AUTH_BASE_URL=http://localhost:8080
+      - PUBLIC_SIGN_UP_ENABLED=true
 
   jdw-authdb:
     image: jdwlabs/authdb:latest
@@ -43,6 +45,7 @@ services:
       - UR_PG_USERNAME=default_user
       - UR_PG_PASSWORD=default_password
       - 'UR_CORS_ALLOWED_ORIGIN_PATTERNS=https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
+      - UR_PUBLIC_SIGN_UP_ENABLED=true
 
   jdw-servicediscovery:
     image: jdwlabs/servicediscovery:latest
