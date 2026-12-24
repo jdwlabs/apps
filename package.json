@@ -24,7 +24,7 @@
     "@commitlint/cli": "^21.0.0",
     "@commitlint/config-conventional": "^21.0.0",
     "@eslint/js": "10.0.1",
-    "@nx-go/nx-go": "^4.0.0",
+    "@nx-go/nx-go": "^24.0.0",
     "@nx/angular": "24.1.1",
     "@nx/devkit": "24.1.1",
     "@nx/eslint": "24.1.1",
