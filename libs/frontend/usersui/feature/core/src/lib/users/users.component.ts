@@ -8,10 +8,7 @@ import {
 import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
 import { ColDef, GridOptions } from 'ag-grid-community';
 import { jdwGridTheme } from '@jdw/frontend-shared-ui';
-import {
-  dateFilterComparator,
-  dateSortComparator,
-} from '@jdw/frontend-usersui-util';
+import { dateFilterComparator, dateSortComparator } from '../util/date.util';
 import { UsersService } from '@jdw/frontend-shared-data-access';
 import { UsersActionsButtonCellRendererComponent } from '../users-actions-button-cell-renderer/users-actions-button-cell-renderer.component';
 import { User } from '@jdw/frontend-shared-util';

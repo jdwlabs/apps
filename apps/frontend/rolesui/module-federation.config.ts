@@ -13,7 +13,6 @@ export default federationOptions({
   shared: sharedModules(commonShared, remoteShared, [
     '@angular/material/autocomplete',
     '@jdw/frontend-rolesui-feature-core',
-    '@jdw/frontend-rolesui-util',
     'ag-grid-angular',
   ]),
 });

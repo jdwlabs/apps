@@ -98,4 +98,3 @@ nx tidy go-shared-util
 ## 📚 Related Packages
 
 - [`servicediscovery`](../../../../apps/backend/servicediscovery): The Go service currently importing this package.
-- [`angular-usersui-util`](../../../frontend/usersui/util): Utility library for the Angular Users UI.

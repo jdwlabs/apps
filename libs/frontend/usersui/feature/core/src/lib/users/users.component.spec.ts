@@ -4,10 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { UsersService } from '@jdw/frontend-shared-data-access';
 import { of } from 'rxjs';
-import {
-  dateFilterComparator,
-  dateSortComparator,
-} from '@jdw/frontend-usersui-util';
+import { dateFilterComparator, dateSortComparator } from '../util/date.util';
 import { UsersActionsButtonCellRendererComponent } from '../users-actions-button-cell-renderer/users-actions-button-cell-renderer.component';
 import { User } from '@jdw/frontend-shared-util';
 

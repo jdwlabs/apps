@@ -17,7 +17,6 @@ export default federationOptions({
     '@angular/material/datepicker',
     '@jdw/frontend-usersui-data-access',
     '@jdw/frontend-usersui-feature-core',
-    '@jdw/frontend-usersui-util',
     'ag-grid-angular',
   ]),
 });
