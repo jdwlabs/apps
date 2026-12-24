@@ -92,9 +92,16 @@ func (p datalossPolicy) isDataLoss(a Alert) bool {
 }
 
 // value extracts the alert's headline number, such as the lost-chunk count
-// from "has lost 14105 world chunks". ok is false when there is none.
+// from "has lost 14105 world chunks". A parseable `value` annotation wins
+// because an alert whose summary has no count (or only a percentage) carries
+// the real loss there; otherwise the configured annotation is parsed. ok is
+// false when there is none.
 func (p datalossPolicy) value(a Alert) (float64, bool) {
-	for _, text := range []string{a.Annotations[p.valueAnnotation], a.Annotations["value"]} {
+	candidates := []string{a.Annotations["value"]}
+	if p.valueAnnotation != "" && p.valueAnnotation != "value" {
+		candidates = append(candidates, a.Annotations[p.valueAnnotation])
+	}
+	for _, text := range candidates {
 		m := numberRe.FindString(text)
 		if m == "" {
 			continue
