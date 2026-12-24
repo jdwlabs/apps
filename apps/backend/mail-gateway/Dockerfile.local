@@ -1,0 +1,15 @@
+# Self-contained build for local iteration (no prior `nx build` needed). The
+# build context is the repo root; this module uses no other module in it.
+FROM golang:1.27-bookworm AS build
+WORKDIR /src/apps/backend/mail-gateway
+COPY apps/backend/mail-gateway .
+RUN CGO_ENABLED=0 GOWORK=off go build -o /out/mail-gateway .
+
+FROM gcr.io/distroless/base-debian12:nonroot AS runner
+WORKDIR /app
+COPY --from=build /out/mail-gateway .
+USER 65532:65532
+EXPOSE 8080
+ARG APP_VERSION=unknown
+ENV APP_VERSION=${APP_VERSION}
+ENTRYPOINT ["/app/mail-gateway"]

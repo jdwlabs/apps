@@ -31,6 +31,7 @@ organized into three main directories:
 │   │   ├── usersui/
 │   │   └── rolesui/
 │   ├── backend/             # Go + Spring Boot services
+│   │   ├── mail-gateway/
 │   │   ├── servicediscovery/
 │   │   └── usersrole/
 │   ├── database/            # DB migrations

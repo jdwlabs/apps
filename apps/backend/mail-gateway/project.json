@@ -1,0 +1,87 @@
+{
+  "name": "mail-gateway",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/backend/mail-gateway",
+  "tags": ["type:app", "scope:mail-gateway", "framework:go"],
+  "release": {
+    "version": {
+      "versionActions": "./tools/release/tag-only-version-actions.ts"
+    }
+  },
+  "targets": {
+    "build": {
+      "executor": "@nx-go/nx-go:build",
+      "options": {
+        "main": ".",
+        "outputPath": "../../../dist/apps/backend/mail-gateway/mail-gateway"
+      }
+    },
+    "serve": {
+      "executor": "@nx-go/nx-go:serve",
+      "options": {
+        "main": "."
+      }
+    },
+    "test": {
+      "executor": "@nx-go/nx-go:test",
+      "options": {
+        "race": true
+      }
+    },
+    "lint": {
+      "executor": "@nx-go/nx-go:lint",
+      "options": {
+        "linter": "go",
+        "args": ["vet"]
+      }
+    },
+    "tidy": {
+      "executor": "@nx-go/nx-go:tidy"
+    },
+    "build-image": {
+      "dependsOn": ["build"],
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          {
+            "command": "bash scripts/build-image.sh mail-gateway \"$(bash scripts/resolve-version.sh mail-gateway)\" {projectRoot}/Dockerfile \"Outbox mail delivery for the jdwlabs platform\" --platform linux/amd64,linux/arm64 --push",
+            "forwardAllArgs": false
+          }
+        ],
+        "parallel": false
+      }
+    },
+    "local-build-image": {
+      "dependsOn": [],
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          {
+            "command": "bash scripts/build-image.sh mail-gateway local {projectRoot}/Dockerfile.local \"Outbox mail delivery for the jdwlabs platform\" --load",
+            "forwardAllArgs": false
+          }
+        ],
+        "parallel": false
+      }
+    },
+    "serve-container": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          {
+            "command": "docker run --rm -p 8080:8080 --env-file .env jdwlabs/mail-gateway:latest",
+            "forwardAllArgs": false
+          }
+        ],
+        "parallel": false
+      }
+    },
+    "update-description": {
+      "command": "bash scripts/update-description.sh jdwlabs/mail-gateway {projectRoot}/README.docker.md"
+    },
+    "download": {
+      "command": "go mod download"
+    }
+  }
+}
