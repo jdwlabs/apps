@@ -19,6 +19,11 @@
       "allowedVersions": "5.110.3"
     },
     {
+      "description": "@redocly/openapi-core 1.x reads js-yaml's `types` export, which 5.0.0 removed, so the pnpm override must stay on 4.x or openapi-core fails on import. Remove this rule once nothing depends on openapi-core 1.x.",
+      "matchDepNames": ["@redocly/openapi-core>js-yaml"],
+      "allowedVersions": "<5"
+    },
+    {
       "description": [
         "The @jdw/* libraries are private workspace packages, versioned in-repo by nx release and never published to any registry.",
         "libs/frontend/shared/ui declares @jdw/frontend-shared-util as a pinned peerDependency, so Renovate resolves it against npm, fails, and reports a repository problem on the dependency dashboard."
