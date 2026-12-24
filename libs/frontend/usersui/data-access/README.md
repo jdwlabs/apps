@@ -83,4 +83,3 @@ nx lint angular-usersui-data-access
 ## 📚 Related Packages
 
 - [`@jdw/angular-usersui-feature-core`](../feature/core): Contains core UI components for Users UI.
-- [`@jdw/angular-usersui-util`](../util): Provides shared utilities and models for Users UI.
