@@ -84,6 +84,8 @@ type JiraClient struct {
 	escalated  map[IssueKey]struct{} // tickets already raised to data-loss priority; guarded by mu
 	now        func() time.Time
 	suppressed *atomic.Int64
+
+	failureRecords map[string]time.Time
 }
 
 type jiraOption func(*JiraClient)
@@ -203,7 +205,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 		if err != nil {
 			return "", err
 		}
-		return j.updateIssue(ctx, key, an, done)
+		return j.updateIssue(ctx, key, a, an, done)
 	}
 	hit, err := j.fingerprintHit(ctx, a)
 	if err != nil {
@@ -212,7 +214,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 	if hit != nil {
 		key := IssueKey(hit.Key)
 		j.rememberKnown(j.label(a), key)
-		return j.updateIssue(ctx, key, an, hit.done())
+		return j.updateIssue(ctx, key, a, an, hit.done())
 	}
 
 	if al := j.alertLabel(a); al != "" {
@@ -222,7 +224,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 				return "", err
 			}
 			if !done {
-				return j.groupInto(ctx, key, an)
+				return j.groupInto(ctx, key, a, an)
 			}
 			// Closed since it was cached; forget it so this path converges
 			// with the open-only remote search below.
@@ -235,7 +237,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 		if hit != nil {
 			key := IssueKey(hit.Key)
 			j.rememberKnown(al, key)
-			return j.groupInto(ctx, key, an)
+			return j.groupInto(ctx, key, a, an)
 		}
 	}
 
@@ -248,6 +250,9 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 		j.rememberKnown(al, key)
 	}
 	j.track(key, noisyState{failed: an.Failed, analysed: !an.Failed})
+	if an.Failed {
+		j.rememberFailure(key, a.Fingerprint)
+	}
 	return key, nil
 }
 
@@ -330,7 +335,7 @@ func (j *JiraClient) isDone(ctx context.Context, key IssueKey) (bool, error) {
 	return out.Fields.Status.StatusCategory.Key == "done", nil
 }
 
-func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, an Analysis, done bool) (IssueKey, error) {
+func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, a Alert, an Analysis, done bool) (IssueKey, error) {
 	if done {
 		if err := j.reopen(ctx, key); err != nil {
 			return "", err
@@ -338,9 +343,9 @@ func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, an Analysis,
 	}
 	if done {
 		// A reopen is a lifecycle event and always explains itself.
-		return j.comment(ctx, key, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an, true)
+		return j.comment(ctx, key, a, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an, true)
 	}
-	return j.comment(ctx, key, "", an, false)
+	return j.comment(ctx, key, a, "", an, false)
 }
 
 // IsOpen reports whether an issue is still actionable. It reads the issue
@@ -565,8 +570,8 @@ func (j *JiraClient) FindOpenByFingerprint(ctx context.Context, a Alert) (IssueK
 // Alertmanager and the reader are rarely in the same zone.
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-func (j *JiraClient) groupInto(ctx context.Context, key IssueKey, an Analysis) (IssueKey, error) {
-	return j.comment(ctx, key, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
+func (j *JiraClient) groupInto(ctx context.Context, key IssueKey, a Alert, an Analysis) (IssueKey, error) {
+	return j.comment(ctx, key, a, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
 }
 
 // withhold records a comment that was deliberately not posted. It is not an
@@ -601,24 +606,21 @@ func (j *JiraClient) commentNote(ctx context.Context, key IssueKey, text string)
 
 // comment posts what an investigation produced: its analysis, or the fact that
 // there is none. Callers hold mu.
-func (j *JiraClient) comment(ctx context.Context, key IssueKey, header string, an Analysis, force bool) (IssueKey, error) {
+func (j *JiraClient) comment(ctx context.Context, key IssueKey, a Alert, header string, an Analysis, force bool) (IssueKey, error) {
 	if an.Failed {
-		return j.commentFailure(ctx, key, header+an.RootCause, force || an.Noteworthy)
+		return j.commentFailure(ctx, key, a.Fingerprint, header+an.RootCause, force || an.Noteworthy)
 	}
 	return j.commentAnalysis(ctx, key, header, an.RootCause, force)
 }
 
-// commentFailure tells a ticket once that its investigation is failing; the
-// retries that follow have nothing to add. Callers hold mu.
-func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, text string, force bool) (IssueKey, error) {
+// commentFailure records one failed alert instance on its ticket. Callers hold mu.
+func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, fingerprint, text string, force bool) (IssueKey, error) {
+	if !force && j.hasFailureRecord(key, fingerprint) {
+		return j.withhold(key, "alert instance already recorded", j.noisy[key].count)
+	}
 	st := j.noisy[key]
-	switch {
-	case !force && st.count >= maxNoisyCommentsPerTicket:
+	if !force && st.count >= maxNoisyCommentsPerTicket {
 		return j.withhold(key, "ticket comment ceiling reached", st.count)
-	case !force && st.failed:
-		return j.withhold(key, "failed investigation already recorded", st.count)
-	case !force && st.analysed:
-		return j.withhold(key, "ticket already has an analysis", st.count)
 	}
 	if _, err := j.commentOn(ctx, key, text); err != nil {
 		return "", err
@@ -626,7 +628,42 @@ func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, text stri
 	st.failed = true
 	st.count++
 	j.track(key, st)
+	j.rememberFailure(key, fingerprint)
 	return key, nil
+}
+
+// FailureRecorded reports whether this alert instance is present on its ticket.
+func (j *JiraClient) FailureRecorded(key IssueKey, fingerprint string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.hasFailureRecord(key, fingerprint)
+}
+
+func failureRecordKey(key IssueKey, fingerprint string) string {
+	return string(key) + "\x00" + fingerprint
+}
+
+func (j *JiraClient) hasFailureRecord(key IssueKey, fingerprint string) bool {
+	_, ok := j.failureRecords[failureRecordKey(key, fingerprint)]
+	return ok
+}
+
+func (j *JiraClient) rememberFailure(key IssueKey, fingerprint string) {
+	if j.failureRecords == nil {
+		j.failureRecords = make(map[string]time.Time)
+	}
+	entry := failureRecordKey(key, fingerprint)
+	if _, ok := j.failureRecords[entry]; !ok && len(j.failureRecords) >= maxTrackedDedupKeys {
+		var oldest string
+		var oldestAt time.Time
+		for k, used := range j.failureRecords {
+			if oldest == "" || used.Before(oldestAt) {
+				oldest, oldestAt = k, used
+			}
+		}
+		delete(j.failureRecords, oldest)
+	}
+	j.failureRecords[entry] = j.now()
 }
 
 // commentAnalysis posts a root-cause analysis under a header. An analysis that
