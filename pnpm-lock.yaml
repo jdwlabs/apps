@@ -236,9 +236,6 @@ importers:
       '@angular/material':
         specifier: 22.3.4
         version: 22.3.4(a100e73d2a51e503a9cb3797d6f30895)
-      '@angular/material-moment-adapter':
-        specifier: 22.3.4
-        version: 22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(@angular/material@22.3.4(a100e73d2a51e503a9cb3797d6f30895))(moment@2.31.0)
       '@angular/platform-browser':
         specifier: 22.3.4
         version: 22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))
@@ -674,13 +671,6 @@ packages:
   '@angular/language-service@22.3.4':
     resolution: {integrity: sha512-kES8gORh5fa1UL+sKzH4T7+BNHMj2+3cv/TqwR6zcbDfku+M+/qwvoPHGptUxRdcmBq6fB7HFZw7CtFnVeFt6A==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
-
-  '@angular/material-moment-adapter@22.3.4':
-    resolution: {integrity: sha512-lz5vY2waxinB6793vn0in0DkvirFZbIF789/yv2VRtQ0/Lr09leOT8nKaqVmWFZ/9bPVN0E2RBMJQNkShGvX7Q==}
-    peerDependencies:
-      '@angular/core': ^22.0.0 || ^23.0.0
-      '@angular/material': 22.3.4
-      moment: ^2.18.1
 
   '@angular/material@22.3.4':
     resolution: {integrity: sha512-eqk3M0MRavCPNEqMMW8GODutJhMfjVGYx1JssV+aNoSbz1764+Dep0M0peiPP/OWe99bdv0pN0F9Nf6ralkOIg==}
@@ -6250,9 +6240,6 @@ packages:
       uglify-js:
         optional: true
 
-  moment@2.31.0:
-    resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
-
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
     engines: {node: '>=10'}
@@ -8572,13 +8559,6 @@ snapshots:
       zod: 4.6.7
 
   '@angular/language-service@22.3.4': {}
-
-  '@angular/material-moment-adapter@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(@angular/material@22.3.4(a100e73d2a51e503a9cb3797d6f30895))(moment@2.31.0)':
-    dependencies:
-      '@angular/core': 22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4)
-      '@angular/material': 22.3.4(a100e73d2a51e503a9cb3797d6f30895)
-      moment: 2.31.0
-      tslib: 2.9.1
 
   '@angular/material@22.3.4(a100e73d2a51e503a9cb3797d6f30895)':
     dependencies:
@@ -14260,8 +14240,6 @@ snapshots:
       lightningcss: 1.33.0
       postcss: 8.5.35
       svgo: 4.1.0
-
-  moment@2.31.0: {}
 
   mrmime@2.0.1: {}
 

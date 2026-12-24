@@ -88,7 +88,6 @@
     "@angular/core": "22.3.4",
     "@angular/forms": "22.3.4",
     "@angular/material": "22.3.4",
-    "@angular/material-moment-adapter": "22.3.4",
     "@angular/platform-browser": "22.3.4",
     "@angular/router": "22.3.4",
     "@material/material-color-utilities": "0.3.0",
