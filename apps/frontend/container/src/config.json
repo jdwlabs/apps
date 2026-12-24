@@ -1,5 +1,6 @@
 {
   "ENVIRONMENT": "LOCAL",
   "AUTH_BASE_URL": "http://localhost:8080",
+  "PUBLIC_SIGN_UP_ENABLED": "true",
   "SERVICE_DISCOVERY_BASE_URL": "http://localhost:9000"
 }

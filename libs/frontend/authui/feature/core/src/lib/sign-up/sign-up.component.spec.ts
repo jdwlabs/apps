@@ -10,7 +10,10 @@ describe('SignUpComponent', () => {
   let component: SignUpComponent;
   let fixture: ComponentFixture<SignUpComponent>;
 
+  const environment: Record<string, string> = {};
+
   beforeEach(async () => {
+    environment['PUBLIC_SIGN_UP_ENABLED'] = 'true';
     await TestBed.configureTestingModule({
       imports: [SignUpComponent, NoopAnimationsModule],
       providers: [
@@ -22,7 +25,7 @@ describe('SignUpComponent', () => {
         },
         {
           provide: ENVIRONMENT,
-          useValue: {},
+          useValue: environment,
         },
       ],
     }).compileComponents();
@@ -35,6 +38,24 @@ describe('SignUpComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('shows the form when sign-up is open', () => {
+    expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+  });
+
+  it.each(['false', '$PUBLIC_SIGN_UP_ENABLED', ''])(
+    'says sign-up is closed when the setting is "%s"',
+    (value) => {
+      environment['PUBLIC_SIGN_UP_ENABLED'] = value;
+      const closed = TestBed.createComponent(SignUpComponent);
+      closed.detectChanges();
+
+      expect(closed.nativeElement.querySelector('form')).toBeNull();
+      expect(
+        closed.nativeElement.querySelector('[data-cy="sign-up-closed"]'),
+      ).not.toBeNull();
+    },
+  );
 
   describe('form validation', () => {
     it('requires email', () => {
