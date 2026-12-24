@@ -384,40 +384,71 @@ func (j *JiraClient) NoteDataLossResolved(ctx context.Context, key IssueKey, res
 
 // escalateDataLoss raises a data-loss ticket to High and labels it for a
 // human. It never lowers a priority already above High, and it is best effort:
-// a project whose screens lack the priority field must not lose the comment
-// the upsert already posted. Once per ticket per process, so a human who
-// deliberately changes the priority is not overruled on every re-fire.
-// Callers hold mu.
+// a project whose screens lack the priority field must not lose the labels
+// (or the comment the upsert already posted), and a failed priority read must
+// not mark the ticket escalated so the next upsert retries it. Once per ticket
+// per process, so a human who deliberately changes the priority is not
+// overruled on every re-fire. Callers hold mu.
 func (j *JiraClient) escalateDataLoss(ctx context.Context, key IssueKey) {
 	if _, done := j.escalated[key]; done {
 		return
 	}
-	fields := map[string]any{}
-	if cur, err := j.priority(ctx, key); err == nil && !strings.EqualFold(cur, "Highest") && !strings.EqualFold(cur, "Critical") && !strings.EqualFold(cur, datalossPriority) {
-		fields["priority"] = map[string]string{"name": datalossPriority}
+	cur, err := j.priority(ctx, key)
+	if err != nil {
+		// Without the current priority, raising blindly could lower a
+		// Highest/Critical ticket; label it now and retry escalation later.
+		slog.Error("data-loss priority read failed; applying labels only", "issue", key, "err", err)
+		status, perr := j.putEscalation(ctx, key, false)
+		if perr != nil {
+			slog.Error("data-loss labels failed", "issue", key, "err", perr)
+		} else if status >= 300 {
+			slog.Error("data-loss labels failed", "issue", key, "status", status)
+		}
+		return
 	}
+	raise := !strings.EqualFold(cur, "Highest") && !strings.EqualFold(cur, "Critical") && !strings.EqualFold(cur, datalossPriority)
+	status, err := j.putEscalation(ctx, key, raise)
+	if err == nil && status == http.StatusBadRequest && raise {
+		// Jira rejects the whole PUT when the project's screen lacks the
+		// priority field; the labels still have to land so a human sees it.
+		// Other failures are transient and leave the priority to be retried.
+		slog.Error("data-loss priority rejected; applying labels only", "issue", key, "status", status)
+		status, err = j.putEscalation(ctx, key, false)
+	}
+	if err != nil {
+		slog.Error("data-loss escalation failed", "issue", key, "err", err)
+		return
+	}
+	if status >= 300 {
+		slog.Error("data-loss escalation failed", "issue", key, "status", status)
+		return
+	}
+	if len(j.escalated) < maxTrackedDedupKeys {
+		j.escalated[key] = struct{}{}
+	}
+}
+
+// putEscalation adds the data-loss labels and, when raise is true, the High
+// priority. It returns the response status so a rejected priority field can
+// be retried without it; a transport error returns status 0.
+func (j *JiraClient) putEscalation(ctx context.Context, key IssueKey, raise bool) (int, error) {
 	body := map[string]any{
 		"update": map[string]any{"labels": []any{
 			map[string]string{"add": datalossLabel},
 			map[string]string{"add": needsHumanLabel},
 		}},
 	}
-	if len(fields) > 0 {
-		body["fields"] = fields
+	if raise {
+		body["fields"] = map[string]any{
+			"priority": map[string]string{"name": datalossPriority},
+		}
 	}
 	resp, err := j.do(ctx, http.MethodPut, fmt.Sprintf("/rest/api/3/issue/%s", key), body)
 	if err != nil {
-		slog.Error("data-loss escalation failed", "issue", key, "err", err)
-		return
+		return 0, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		slog.Error("data-loss escalation failed", "issue", key, "status", resp.StatusCode)
-		return
-	}
-	if len(j.escalated) < maxTrackedDedupKeys {
-		j.escalated[key] = struct{}{}
-	}
+	return resp.StatusCode, nil
 }
 
 // priority reads an issue's current priority name.

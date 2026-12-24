@@ -335,6 +335,139 @@ func TestJiraEscalatesDatalossTickets(t *testing.T) {
 	}
 }
 
+func TestJiraEscalationAppliesLabelsWhenPriorityRejected(t *testing.T) {
+	var calls []issueCall
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body := string(b)
+		calls = append(calls, issueCall{r.Method, r.URL.Path, body})
+		switch {
+		case r.Method == http.MethodGet && r.URL.Query().Get("fields") == "priority":
+			_, _ = w.Write([]byte(`{"fields":{"priority":{"name":"Medium"}}}`))
+		case r.Method == http.MethodPut:
+			if strings.Contains(body, `"priority"`) {
+				http.Error(w, `{"errorMessages":["priority is not on the screen"]}`, http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comment"):
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/search/jql"):
+			_, _ = w.Write([]byte(`{"issues":[{"key":"OPS-386","fields":{"status":{"statusCategory":{"key":"new"}}}}]}`))
+		default:
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"fields":{"status":{"statusCategory":{"key":"new"}}}}`))
+		}
+	}))
+	defer srv.Close()
+	j := NewJiraClient(srv.URL, "e@x", "tok", "OPS", "Task", srv.Client())
+	a := lossAlert("WorldChunksLost", "fp-reject", "", "")
+	if _, err := j.Upsert(context.Background(), a, Analysis{RootCause: "rc"}); err != nil {
+		t.Fatal(err)
+	}
+	// A second upsert must not retry the rejected escalation.
+	if _, err := j.Upsert(context.Background(), a, Analysis{RootCause: "rc2"}); err != nil {
+		t.Fatal(err)
+	}
+	var puts []string
+	for _, c := range calls {
+		if c.method == http.MethodPut {
+			puts = append(puts, c.body)
+		}
+	}
+	if len(puts) != 2 {
+		t.Fatalf("PUT count = %d, want 2 (priority rejected, then labels only): %v", len(puts), puts)
+	}
+	if !strings.Contains(puts[0], `"priority"`) {
+		t.Errorf("first PUT did not try priority: %s", puts[0])
+	}
+	if strings.Contains(puts[1], `"priority"`) {
+		t.Errorf("fallback PUT still carried priority: %s", puts[1])
+	}
+	if !strings.Contains(puts[1], `"needs-human"`) || !strings.Contains(puts[1], `"dataloss"`) {
+		t.Errorf("fallback PUT missing labels: %s", puts[1])
+	}
+}
+
+func TestJiraEscalationRetriesAfterPriorityReadFailure(t *testing.T) {
+	priorityGets, puts := 0, []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body := string(b)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Query().Get("fields") == "priority":
+			priorityGets++
+			if priorityGets == 1 {
+				http.Error(w, "temporarily unavailable", http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write([]byte(`{"fields":{"priority":{"name":"Medium"}}}`))
+		case r.Method == http.MethodPut:
+			puts = append(puts, body)
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comment"):
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/search/jql"):
+			_, _ = w.Write([]byte(`{"issues":[{"key":"OPS-387","fields":{"status":{"statusCategory":{"key":"new"}}}}]}`))
+		default:
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"fields":{"status":{"statusCategory":{"key":"new"}}}}`))
+		}
+	}))
+	defer srv.Close()
+	j := NewJiraClient(srv.URL, "e@x", "tok", "OPS", "Task", srv.Client())
+	a := lossAlert("WorldChunksLost", "fp-readfail", "", "")
+	if _, err := j.Upsert(context.Background(), a, Analysis{RootCause: "rc"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, done := j.escalated["OPS-387"]; done {
+		t.Fatal("failed priority read marked the ticket escalated")
+	}
+	if len(puts) != 1 || strings.Contains(puts[0], `"priority"`) || !strings.Contains(puts[0], `"needs-human"`) {
+		t.Fatalf("first PUT = %v, want labels only", puts)
+	}
+	if _, err := j.Upsert(context.Background(), a, Analysis{RootCause: "rc2"}); err != nil {
+		t.Fatal(err)
+	}
+	if priorityGets != 2 {
+		t.Fatalf("priority reads = %d, want 2 (retried on next upsert)", priorityGets)
+	}
+	if len(puts) != 2 || !strings.Contains(puts[1], `"priority"`) || !strings.Contains(puts[1], `"High"`) || !strings.Contains(puts[1], `"needs-human"`) {
+		t.Fatalf("retry PUT = %v, want priority High with labels", puts)
+	}
+	if _, done := j.escalated["OPS-387"]; !done {
+		t.Fatal("successful escalation was not remembered")
+	}
+}
+
+func TestJiraEscalationRetriesAfterTransientPriorityFailure(t *testing.T) {
+	var puts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Query().Get("fields") == "priority":
+			_, _ = w.Write([]byte(`{"fields":{"priority":{"name":"Medium"}}}`))
+		case r.Method == http.MethodPut:
+			puts = append(puts, string(b))
+			if len(puts) == 1 {
+				http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+	j := NewJiraClient(srv.URL, "e@x", "tok", "OPS", "Task", srv.Client())
+	j.escalateDataLoss(context.Background(), "OPS-390")
+	if _, done := j.escalated["OPS-390"]; done {
+		t.Fatal("a transient failure marked the ticket escalated without its priority")
+	}
+	j.escalateDataLoss(context.Background(), "OPS-390")
+	if len(puts) != 2 || !strings.Contains(puts[1], `"priority"`) {
+		t.Fatalf("PUTs = %v, want the priority tried again on the next escalation", puts)
+	}
+}
+
 func TestJiraNoteDataLossResolvedLeavesTicketOpen(t *testing.T) {
 	var log commentLog
 	srv := newCommentRecorder(t, &log)
