@@ -15,7 +15,7 @@
     "framework:angular",
     "delivery:chart"
   ],
-  "implicitDependencies": ["angular-test-host"],
+  "implicitDependencies": ["angular-test-host", "module-federation-shared"],
   "targets": {
     "build": {
       "executor": "@nx/angular:webpack-browser",
