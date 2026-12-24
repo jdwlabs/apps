@@ -148,9 +148,6 @@
     "restore-config": {
       "cache": false
     },
-    "update-app": {
-      "cache": false
-    },
     "update-description": {
       "cache": false
     },

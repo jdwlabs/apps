@@ -4,7 +4,12 @@
   "projectType": "application",
   "prefix": "jdw",
   "sourceRoot": "apps/frontend/container/src",
-  "tags": ["type:app", "scope:container", "framework:angular"],
+  "tags": [
+    "type:app",
+    "scope:container",
+    "framework:angular",
+    "delivery:chart"
+  ],
   "release": {
     "version": {
       "versionActions": "./tools/release/tag-only-version-actions.ts"
@@ -158,9 +163,6 @@
         ],
         "parallel": false
       }
-    },
-    "update-app": {
-      "command": "bash scripts/update-app.sh charts/container/Chart.yaml \"$(bash scripts/resolve-version.sh container)\" {projectName}"
     },
     "update-description": {
       "command": "bash scripts/update-description.sh jdwlabs/container {projectRoot}/README.docker.md"

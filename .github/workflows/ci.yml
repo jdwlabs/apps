@@ -457,9 +457,10 @@ jobs:
             | with_entries(
                 .value = (
                   (.value.data.targets // {} | keys) as $targets
+                  | (.value.data.tags // []) as $tags
                   | {
                       "build-image": ($targets | index("build-image") != null),
-                      "update-app": ($targets | index("update-app") != null),
+                      "update-app": ($tags | index("delivery:chart") != null),
                       "update-description": ($targets | index("update-description") != null)
                     }
                 )
@@ -472,6 +473,16 @@ jobs:
           fi
           echo "Resolved delivery targets for $count projects."
           echo "map=$map" >> "$GITHUB_OUTPUT"
+      - name: Preflight Deployments Credentials
+        # Tagging is irreversible and images follow it; finding out the release
+        # App cannot reach the deployments repo only after both leaves a
+        # published image that nothing deploys.
+        uses: jdwlabs/.github/actions/bump-app-version@d5c24e35745d14b10f26ce28cd42bc3ae6ef4da3 # main as of 2026-12-18 (jdwlabs/.github has no tagged releases)
+        with:
+          verify-only: 'true'
+          deployments-repo: jdwlabs/deployments
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - name: Run Nx Release
         env:
           # Nx creates the GitHub Releases via this token after pushing tags.
@@ -577,7 +588,8 @@ jobs:
         uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.work
-      # Delivery targets (build-image/update-app/update-description) were
+      # What to deliver (build-image and update-description targets, and the
+      # delivery:chart tag, carried here as update-app) was
       # already detected once in the release job and embedded in this matrix
       # entry (matrix.build-image etc) — no need for every matrix job here to
       # redo the same `nx show project` lookup.
@@ -615,12 +627,14 @@ jobs:
         run: pnpm exec nx run "$PROJECT":build-image
       - if: ${{ matrix['update-app'] == true }}
         name: Update Deployments Chart
-        env:
-          PROJECT: ${{ matrix.project }}
-          RELEASE_VERSION: ${{ matrix.version }}
-          GH_APP_ID: ${{ secrets.RELEASE_APP_ID }}
-          GH_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-        run: pnpm exec nx run "$PROJECT":update-app
+        uses: jdwlabs/.github/actions/bump-app-version@d5c24e35745d14b10f26ce28cd42bc3ae6ef4da3 # main as of 2026-12-18 (jdwlabs/.github has no tagged releases)
+        with:
+          chart-path: charts/${{ matrix.project }}/Chart.yaml
+          version: ${{ matrix.version }}
+          project-name: ${{ matrix.project }}
+          deployments-repo: jdwlabs/deployments
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - if: ${{ matrix['update-description'] == true }}
         name: Update Docker Hub Description
         env:

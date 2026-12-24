@@ -4,7 +4,7 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "apps/frontend/rolesui/src",
-  "tags": ["type:app", "scope:rolesui", "framework:angular"],
+  "tags": ["type:app", "scope:rolesui", "framework:angular", "delivery:chart"],
   "release": {
     "version": {
       "versionActions": "./tools/release/tag-only-version-actions.ts"
@@ -166,9 +166,6 @@
         ],
         "parallel": false
       }
-    },
-    "update-app": {
-      "command": "bash scripts/update-app.sh charts/rolesui/Chart.yaml \"$(bash scripts/resolve-version.sh rolesui)\" {projectName}"
     },
     "update-description": {
       "command": "bash scripts/update-description.sh jdwlabs/rolesui {projectRoot}/README.docker.md"
