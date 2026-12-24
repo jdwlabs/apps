@@ -56,7 +56,7 @@ verifiers refuse.
 | `ID_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset      | `true` accepts a token from any issuer             |
 | `ID_DB_MAX_CONNECTIONS`                | `5`        | Connection pool ceiling                            |
 | `ID_DB_MIN_CONNECTIONS`                | `2`        | Connection pool floor                              |
-| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | any origin | Comma-separated allowed-origin patterns            |
+| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | jdwlabs    | Default is `https://*.jdwlabs.com` only            |
 | `ID_CORS_ALLOWED_METHODS`              | seven      | Comma-separated preflight methods                  |
 | `ID_CORS_ALLOWED_HEADERS`              | two        | Comma-separated preflight headers                  |
 | `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`       | Drain window on `SIGTERM`                          |

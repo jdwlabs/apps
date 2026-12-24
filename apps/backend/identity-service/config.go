@@ -50,7 +50,7 @@ const (
 	defaultShutdownTimeoutS  = 10
 	defaultTokenTTLMs        = 7200000
 	authenticatePathSuffix   = "/auth/authenticate"
-	defaultCORSOriginPattern = "http://*:[*],https://*:[*]"
+	defaultCORSOriginPattern = "https://*.jdwlabs.com"
 	defaultCORSMethods       = "GET,POST,PUT,DELETE,HEAD,PATCH,OPTIONS"
 	defaultCORSHeaders       = "Authorization,Content-Type"
 )

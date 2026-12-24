@@ -94,10 +94,17 @@ The datasource, signing key and token lifetime are read from the variables
 | `ID_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                            | `true` accepts a token from any issuer; relaxes verification only |
 | `ID_DB_MAX_CONNECTIONS`                | `5`                              | Pool ceiling                                                      |
 | `ID_DB_MIN_CONNECTIONS`                | `2`                              | Pool floor                                                        |
-| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | `http://*:[*]`, `https://*:[*]`  | Spring's allowed-origin pattern syntax                            |
+| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | `https://*.jdwlabs.com`          | Spring's allowed-origin pattern syntax                            |
 | `ID_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists | Preflight `Access-Control-Allow-Methods`                          |
 | `ID_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`  | Preflight `Access-Control-Allow-Headers`                          |
 | `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                             | Drain window on `SIGTERM`                                         |
+
+Only `https://*.jdwlabs.com` origins are allowed by default. To call the service
+from a frontend on localhost, set:
+
+```shell
+ID_CORS_ALLOWED_ORIGIN_PATTERNS='https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
+```
 
 **`ID_JWT_ISSUER_ORIGIN` must match `PS_JWT_ISSUER_ORIGIN` on `profile-service`.**
 It is what this service stamps into `aud` and `iss`, and what both services check
