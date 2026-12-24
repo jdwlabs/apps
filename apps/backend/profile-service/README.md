@@ -59,10 +59,17 @@ one chart value feeds both services through the cutover.
 | `PS_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                            | `true` accepts any issuer; refused alongside the variable above   |
 | `PS_DB_MAX_CONNECTIONS`                | `5`                              | Pool ceiling                                                      |
 | `PS_DB_MIN_CONNECTIONS`                | `2`                              | Pool floor                                                        |
-| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | `http://*:[*]`, `https://*:[*]`  | Spring's allowed-origin pattern syntax                            |
+| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | `https://*.jdwlabs.com`          | Spring's allowed-origin pattern syntax                            |
 | `PS_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists | Preflight `Access-Control-Allow-Methods`                          |
 | `PS_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`  | Preflight `Access-Control-Allow-Headers`                          |
 | `PS_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                             | Drain window on `SIGTERM`                                         |
+
+Only `https://*.jdwlabs.com` origins are allowed by default. To call the service
+from a frontend on localhost, set:
+
+```shell
+PS_CORS_ALLOWED_ORIGIN_PATTERNS='https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
+```
 
 Starting without an expected issuer is a failure rather than a default: an unset
 value is far more often an oversight than a decision, and the failure it causes —
