@@ -255,8 +255,10 @@ wrapper-plus-webpack setup.**
 1. Do not bump to Nx 24 until the federation setup is off `@nx/module-federation`
    wrappers; Nx says to migrate first while the old build is a baseline.
 2. Choose Path B (Native Federation on the esbuild application builder) unless
-   a time-boxed spike shows a blocker. Reasons: it is the only path whose
-   builder is not deprecated by Angular; Nx itself says it is more likely to
+   a time-boxed spike shows a blocker. Reasons: it builds on Angular's own
+   supported builder, while Path A on webpack stays on a deprecated one and
+   Path A on Rspack relies on `@nx/angular-rspack`, whose maturity I could not
+   verify; Nx itself says Path B is more likely to
    track Angular; three small remotes are the cheapest moment to switch, and a
    MF host cannot load an NF remote so a later switch costs more. Path A
    (official plugin on webpack or Rspack) is the fallback if the spike fails.
