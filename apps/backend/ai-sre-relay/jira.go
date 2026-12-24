@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,6 +21,33 @@ import (
 // in-process and fall back to the label search below on the next Upsert —
 // the memory ceiling matters more than caching every possible dedup key.
 const maxTrackedDedupKeys = 1024
+
+// Repeat and regroup comments restate what the ticket already says, yet one
+// ticket receives one per fingerprint per notification: a 15-alert group
+// re-notified every repeat_interval posted 15 comments each time until Jira
+// refused further ones at its per-issue limit. Boilerplate notes are therefore
+// rate limited and every comment counts toward a per-ticket ceiling, while an
+// analysis that differs from the last one posted is always worth posting.
+// Lifecycle comments (resolved, closed, reopened) are not limited.
+const (
+	// noisyCommentInterval is the minimum gap between two boilerplate notes
+	// ("still firing", regroup) on one ticket.
+	noisyCommentInterval = 6 * time.Hour
+	// maxNoisyCommentsPerTicket is a ceiling far under Jira's 5000-comment
+	// limit, leaving room for lifecycle comments and human discussion.
+	maxNoisyCommentsPerTicket = 200
+)
+
+// noisyState is what the relay remembers of the repeat/regroup comments it
+// has posted on one ticket.
+type noisyState struct {
+	lastNote time.Time // last boilerplate note
+	analysis [sha256.Size]byte
+	hasAn    bool
+	count    int
+	// used orders eviction when the table is full.
+	used time.Time
+}
 
 // defaultDoneStatus is the status name a close aims for before falling back to
 // any Done-category transition.
@@ -43,6 +72,14 @@ type JiraClient struct {
 	// with their results remembered in-process.
 	mu    sync.Mutex
 	known map[string]IssueKey // dedup label -> issue key created or matched by this process
+
+	// noisy bounds repeat/regroup comments per ticket; guarded by mu. State is
+	// in-process, so a restart resets it, but the interval still caps the rate.
+	noisy      map[IssueKey]noisyState
+	dataloss   datalossPolicy
+	escalated  map[IssueKey]struct{} // tickets already raised to data-loss priority; guarded by mu
+	now        func() time.Time
+	suppressed *atomic.Int64
 }
 
 type jiraOption func(*JiraClient)
@@ -55,6 +92,15 @@ func withDoneStatus(name string) jiraOption {
 	}
 }
 
+// withDatalossPolicy sets which alerts are data-loss alerts, whose tickets are
+// raised to High and labelled for a human.
+func withDatalossPolicy(p datalossPolicy) jiraOption {
+	return func(j *JiraClient) { j.dataloss = p }
+}
+
+// countSuppressedWith routes the count of withheld comments to a metric.
+func (j *JiraClient) countSuppressedWith(c *atomic.Int64) { j.suppressed = c }
+
 func NewJiraClient(baseURL, email, token, projectKey, issueType string, hc *http.Client, opts ...jiraOption) *JiraClient {
 	if hc == nil {
 		hc = http.DefaultClient
@@ -63,6 +109,11 @@ func NewJiraClient(baseURL, email, token, projectKey, issueType string, hc *http
 		baseURL: baseURL, email: email, token: token,
 		projectKey: projectKey, issueType: issueType, doneStatus: defaultDoneStatus, hc: hc,
 		known: map[string]IssueKey{},
+		noisy: map[IssueKey]noisyState{},
+		now:   time.Now,
+
+		dataloss:  defaultDatalossPolicy(),
+		escalated: map[IssueKey]struct{}{},
 	}
 	for _, opt := range opts {
 		opt(j)
@@ -134,6 +185,14 @@ func (j *JiraClient) do(ctx context.Context, method, path string, body any) (*ht
 func (j *JiraClient) Upsert(ctx context.Context, a Alert, an Analysis) (IssueKey, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	key, err := j.upsertLocked(ctx, a, an)
+	if err == nil && key != "" && j.dataloss.isDataLoss(a) {
+		j.escalateDataLoss(ctx, key)
+	}
+	return key, err
+}
+
+func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (IssueKey, error) {
 
 	if key, ok := j.known[j.label(a)]; ok {
 		done, err := j.isDone(ctx, key)
@@ -267,14 +326,16 @@ func (j *JiraClient) isDone(ctx context.Context, key IssueKey) (bool, error) {
 }
 
 func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, an Analysis, done bool) (IssueKey, error) {
-	text := an.RootCause
 	if done {
 		if err := j.reopen(ctx, key); err != nil {
 			return "", err
 		}
-		text = "🔁 Alert re-fired after this ticket was closed; reopening.\n\n" + text
 	}
-	return j.commentOn(ctx, key, text)
+	if done {
+		// A reopen is a lifecycle event and always explains itself.
+		return j.commentAnalysis(ctx, key, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an.RootCause, true)
+	}
+	return j.commentAnalysis(ctx, key, "", an.RootCause, false)
 }
 
 // IsOpen reports whether an issue is still actionable. It reads the issue
@@ -293,7 +354,7 @@ func (j *JiraClient) IsOpen(ctx context.Context, key IssueKey) (bool, error) {
 func (j *JiraClient) NoteRefire(ctx context.Context, key IssueKey, count int) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	_, err := j.commentOn(ctx, key, fmt.Sprintf(
+	_, err := j.commentNote(ctx, key, fmt.Sprintf(
 		"🔁 Still firing — repeat notification %d. Investigation skipped: the alert has not resolved since the analysis above, so re-running it would restate the same root cause.", count))
 	return err
 }
@@ -307,6 +368,79 @@ func (j *JiraClient) NoteResolved(ctx context.Context, key IssueKey, resolvedAt 
 		"✅ Alertmanager reported this alert resolved at %s. This ticket closes automatically if the alert stays resolved; a re-fire before then cancels the close.",
 		stamp(resolvedAt)))
 	return err
+}
+
+// NoteDataLossResolved records that a data-loss alert cleared. The ticket is
+// left open on purpose: the alert resolving only means its evidence window
+// passed, and only a human can confirm the data was restored.
+func (j *JiraClient) NoteDataLossResolved(ctx context.Context, key IssueKey, resolvedAt time.Time) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_, err := j.commentOn(ctx, key, fmt.Sprintf(
+		"⚠️ Alert resolved at %s; needs human confirmation that data was restored. This ticket will not be closed automatically and a human may close it once the data is confirmed restored.",
+		stamp(resolvedAt)))
+	return err
+}
+
+// escalateDataLoss raises a data-loss ticket to High and labels it for a
+// human. It never lowers a priority already above High, and it is best effort:
+// a project whose screens lack the priority field must not lose the comment
+// the upsert already posted. Once per ticket per process, so a human who
+// deliberately changes the priority is not overruled on every re-fire.
+// Callers hold mu.
+func (j *JiraClient) escalateDataLoss(ctx context.Context, key IssueKey) {
+	if _, done := j.escalated[key]; done {
+		return
+	}
+	fields := map[string]any{}
+	if cur, err := j.priority(ctx, key); err == nil && !strings.EqualFold(cur, "Highest") && !strings.EqualFold(cur, "Critical") && !strings.EqualFold(cur, datalossPriority) {
+		fields["priority"] = map[string]string{"name": datalossPriority}
+	}
+	body := map[string]any{
+		"update": map[string]any{"labels": []any{
+			map[string]string{"add": datalossLabel},
+			map[string]string{"add": needsHumanLabel},
+		}},
+	}
+	if len(fields) > 0 {
+		body["fields"] = fields
+	}
+	resp, err := j.do(ctx, http.MethodPut, fmt.Sprintf("/rest/api/3/issue/%s", key), body)
+	if err != nil {
+		slog.Error("data-loss escalation failed", "issue", key, "err", err)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		slog.Error("data-loss escalation failed", "issue", key, "status", resp.StatusCode)
+		return
+	}
+	if len(j.escalated) < maxTrackedDedupKeys {
+		j.escalated[key] = struct{}{}
+	}
+}
+
+// priority reads an issue's current priority name.
+func (j *JiraClient) priority(ctx context.Context, key IssueKey) (string, error) {
+	resp, err := j.do(ctx, http.MethodGet, fmt.Sprintf("/rest/api/3/issue/%s?fields=priority", key), nil)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("jira priority: status %d", resp.StatusCode)
+	}
+	var out struct {
+		Fields struct {
+			Priority struct {
+				Name string `json:"name"`
+			} `json:"priority"`
+		} `json:"fields"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	return out.Fields.Priority.Name, nil
 }
 
 // ErrClosedWithoutNote reports a ticket that reached Done but whose closing
@@ -328,6 +462,9 @@ func (j *JiraClient) Close(ctx context.Context, key IssueKey, resolvedAt time.Ti
 	if err := j.transition(ctx, key, true); err != nil {
 		return err
 	}
+	// A closed ticket takes no more repeat comments, so its state is dead
+	// weight; a reopen starts a fresh budget.
+	delete(j.noisy, key)
 	if _, err := j.commentOn(ctx, key, fmt.Sprintf(
 		"🟢 Closed automatically: the alert resolved at %s and stayed resolved for the grace period. If it fires again this ticket is reopened.",
 		stamp(resolvedAt))); err != nil {
@@ -393,7 +530,79 @@ func (j *JiraClient) FindOpenByFingerprint(ctx context.Context, a Alert) (IssueK
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func (j *JiraClient) groupInto(ctx context.Context, key IssueKey, an Analysis) (IssueKey, error) {
-	return j.commentOn(ctx, key, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n"+an.RootCause)
+	return j.commentAnalysis(ctx, key, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an.RootCause, false)
+}
+
+// withhold records a comment that was deliberately not posted. It is not an
+// error: the ticket already records the condition, and failing would make the
+// caller treat a healthy ticket as broken.
+func (j *JiraClient) withhold(key IssueKey, reason string, posted int) (IssueKey, error) {
+	if j.suppressed != nil {
+		j.suppressed.Add(1)
+	}
+	slog.Info("repeat comment withheld", "issue", key, "reason", reason, "posted", posted)
+	return key, nil
+}
+
+// commentNote posts a boilerplate note ("still firing") at most once per
+// noisyCommentInterval per ticket and never past the ceiling. Callers hold mu.
+func (j *JiraClient) commentNote(ctx context.Context, key IssueKey, text string) (IssueKey, error) {
+	st := j.noisy[key]
+	switch {
+	case st.count >= maxNoisyCommentsPerTicket:
+		return j.withhold(key, "ticket comment ceiling reached", st.count)
+	case !st.lastNote.IsZero() && j.now().Sub(st.lastNote) < noisyCommentInterval:
+		return j.withhold(key, "rate limited", st.count)
+	}
+	if _, err := j.commentOn(ctx, key, text); err != nil {
+		return "", err
+	}
+	st.lastNote = j.now()
+	st.count++
+	j.track(key, st)
+	return key, nil
+}
+
+// commentAnalysis posts a root-cause analysis under a header. An analysis that
+// differs from the last one posted on the ticket is new information and is
+// never rate limited; an identical one is withheld. Both stop at the ceiling,
+// except force, which a reopen uses because it must explain itself. Callers
+// hold mu.
+func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, rootCause string, force bool) (IssueKey, error) {
+	st := j.noisy[key]
+	h := sha256.Sum256([]byte(rootCause))
+	switch {
+	case !force && st.count >= maxNoisyCommentsPerTicket:
+		return j.withhold(key, "ticket comment ceiling reached", st.count)
+	case !force && st.hasAn && st.analysis == h:
+		return j.withhold(key, "analysis identical to the last one", st.count)
+	}
+	if _, err := j.commentOn(ctx, key, header+rootCause); err != nil {
+		return "", err
+	}
+	st.analysis, st.hasAn = h, true
+	st.count++
+	j.track(key, st)
+	return key, nil
+}
+
+// track stores a ticket's comment state, evicting the least recently used
+// ticket when the table is full. Evicting rather than refusing keeps a new
+// ticket limited; the cost of an eviction is one extra comment on the evicted
+// ticket the next time it is touched.
+func (j *JiraClient) track(key IssueKey, st noisyState) {
+	st.used = j.now()
+	if _, ok := j.noisy[key]; !ok && len(j.noisy) >= maxTrackedDedupKeys {
+		var oldest IssueKey
+		var oldestAt time.Time
+		for k, v := range j.noisy {
+			if oldest == "" || v.used.Before(oldestAt) {
+				oldest, oldestAt = k, v.used
+			}
+		}
+		delete(j.noisy, oldest)
+	}
+	j.noisy[key] = st
 }
 
 func (j *JiraClient) commentOn(ctx context.Context, key IssueKey, text string) (IssueKey, error) {

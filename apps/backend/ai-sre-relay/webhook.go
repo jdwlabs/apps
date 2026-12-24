@@ -25,6 +25,34 @@ type enqueuer interface {
 	enqueue(a Alert) bool
 }
 
+// collapseFiring keeps one firing alert per (alertname, namespace, severity)
+// in a batch and hangs the rest off it as Siblings. A group such as
+// KubePodNotReady can carry dozens of pods, and every one would be queued as
+// its own multi-minute investigation of the same incident (they already land
+// on a single ticket), exhausting the queue and making the sender give up on
+// the whole batch. Severity is part of the key so a critical is never absorbed
+// by a warning. Siblings stay visible to the pipeline so each fingerprint is
+// still tied to the ticket and its own resolve is understood. Order is
+// preserved; resolved notifications pass through untouched.
+func collapseFiring(alerts []Alert) []Alert {
+	type groupKey struct{ name, namespace, severity string }
+	first := map[groupKey]int{}
+	out := make([]Alert, 0, len(alerts))
+	for _, a := range alerts {
+		if a.Status == statusFiring && a.Name() != "" {
+			k := groupKey{a.Name(), a.Namespace(), a.Severity()}
+			if i, dup := first[k]; dup {
+				a.Siblings = nil
+				out[i].Siblings = append(out[i].Siblings, a)
+				continue
+			}
+			first[k] = len(out)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 func newRouter(e enqueuer, c *counters, webhookToken string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -49,7 +77,7 @@ func newRouter(e enqueuer, c *counters, webhookToken string) http.Handler {
 		// The rest of the batch is still offered after a rejection — capacity
 		// freed mid-loop should be used rather than wasted.
 		accepted := true
-		for _, a := range payload.Alerts {
+		for _, a := range collapseFiring(payload.Alerts) {
 			// A resolved notification is the only thing that will ever say the
 			// condition cleared, so it takes the same path as a firing one:
 			// dropping it here is what left closed conditions holding open
