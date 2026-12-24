@@ -32,17 +32,7 @@ func run() error {
 		return err
 	}
 
-	verifier, err := auth.NewVerifier(auth.Config{
-		SecretKeyBase64:           config.SecretKeyBase64,
-		ExpectedIssuer:            config.ExpectedIssuer,
-		ExpectedAudience:          config.ExpectedAudience,
-		AllowAnyIssuerAndAudience: config.AllowAnyIssuerAndAudience,
-	})
-	if err != nil {
-		return err
-	}
-
-	tokens, err := newMinter(config.SecretKeyBase64, config.IssuerOrigin, config.TokenTTL)
+	verifier, tokens, err := newTokenAuth(config)
 	if err != nil {
 		return err
 	}
@@ -68,6 +58,31 @@ func run() error {
 	}
 
 	return serve(ctx, config, server.Handler())
+}
+
+// newTokenAuth builds both halves of token handling from one configuration, so
+// that what this service mints is what it accepts.
+func newTokenAuth(config Config) (*auth.Verifier, *minter, error) {
+	verifier, err := auth.NewVerifier(auth.Config{
+		SecretKeyBase64:           config.SecretKeyBase64,
+		KeySetJSON:                config.KeySetJSON,
+		ExpectedIssuer:            config.ExpectedIssuer,
+		ExpectedAudience:          config.ExpectedAudience,
+		AllowAnyIssuerAndAudience: config.AllowAnyIssuerAndAudience,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	keys, err := auth.NewKeySet(config.SecretKeyBase64, config.KeySetJSON)
+	if err != nil {
+		return nil, nil, err
+	}
+	tokens, err := newKeyedMinter(keys, config.SigningKeyID, config.IssuerOrigin, config.TokenTTL)
+	if err != nil {
+		return nil, nil, err
+	}
+	return verifier, tokens, nil
 }
 
 func openPool(ctx context.Context, config Config) (*pgxpool.Pool, error) {

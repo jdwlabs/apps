@@ -70,6 +70,10 @@ type Config struct {
 	MinConnections int32
 
 	SecretKeyBase64 string
+	KeySetJSON      string
+	// SigningKeyID names the keyed secret to mint with. Empty mints with
+	// SecretKeyBase64 and no kid.
+	SigningKeyID string
 	// IssuerOrigin is what this service stamps into every token it mints, and
 	// what the two expected values below are derived from.
 	IssuerOrigin              string
@@ -84,7 +88,7 @@ type Config struct {
 }
 
 func configFromEnvironment() (Config, error) {
-	secret, err := auth.SecretKeyFromEnv()
+	secret, keySet, err := auth.KeyMaterialFromEnv()
 	if err != nil {
 		return Config{}, err
 	}
@@ -105,6 +109,8 @@ func configFromEnvironment() (Config, error) {
 		MaxConnections:  envInt32(envMaxConnections, defaultMaxConnections),
 		MinConnections:  envInt32(envMinConnections, defaultMinConnections),
 		SecretKeyBase64: secret,
+		KeySetJSON:      keySet,
+		SigningKeyID:    strings.TrimSpace(util.GetEnvOrDefault(auth.SigningKeyIDEnvVar, "")),
 		TokenTTL:        time.Duration(envInt(envTokenTTLMs, defaultTokenTTLMs)) * time.Millisecond,
 		CORS: servicehttp.CORS{
 			AllowedOriginPatterns: envList(envCORSOriginPatterns, defaultCORSOriginPattern),

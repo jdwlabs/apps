@@ -32,12 +32,7 @@ func run() error {
 		return err
 	}
 
-	verifier, err := auth.NewVerifier(auth.Config{
-		SecretKeyBase64:           config.SecretKeyBase64,
-		ExpectedIssuer:            config.ExpectedIssuer,
-		ExpectedAudience:          config.ExpectedAudience,
-		AllowAnyIssuerAndAudience: config.AllowAnyIssuerAndAudience,
-	})
+	verifier, err := newVerifier(config)
 	if err != nil {
 		return err
 	}
@@ -62,6 +57,16 @@ func run() error {
 	}
 
 	return serve(ctx, config, server.Handler())
+}
+
+func newVerifier(config Config) (*auth.Verifier, error) {
+	return auth.NewVerifier(auth.Config{
+		SecretKeyBase64:           config.SecretKeyBase64,
+		KeySetJSON:                config.KeySetJSON,
+		ExpectedIssuer:            config.ExpectedIssuer,
+		ExpectedAudience:          config.ExpectedAudience,
+		AllowAnyIssuerAndAudience: config.AllowAnyIssuerAndAudience,
+	})
 }
 
 func openPool(ctx context.Context, config Config) (*pgxpool.Pool, error) {

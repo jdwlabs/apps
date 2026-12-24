@@ -54,6 +54,8 @@ var (
 	ErrMissingExpectedClaims     = errors.New("expected issuer and audience are not configured")
 	ErrConflictingExpectedClaims = errors.New("expected issuer or audience is set alongside AllowAnyIssuerAndAudience")
 	ErrInvalidSecretKey          = errors.New("jwt secret key is unusable")
+	ErrInvalidKeySet             = errors.New("jwt key set is unusable")
+	ErrUnknownKeyID              = errors.New("no configured key for the token's key id")
 	ErrMissingBearerToken        = errors.New("no bearer token in the authorization header")
 	ErrMalformedToken            = errors.New("token is malformed")
 	ErrUnexpectedAlgorithm       = errors.New("token is not signed with the algorithm the key derives")
@@ -71,6 +73,9 @@ type Config struct {
 	// SecretKeyBase64 is the base64 of the HMAC key, byte-identical to the JVM's
 	// app.jwt.secret-key.
 	SecretKeyBase64 string
+	// KeySetJSON holds keyed secrets in the form NewKeySet reads. It may be
+	// empty, in which case only tokens without a kid verify.
+	KeySetJSON string
 	// ExpectedIssuer is the full iss claim, which the JVM builds as the issuer
 	// origin with /auth/authenticate appended.
 	ExpectedIssuer string
@@ -94,8 +99,7 @@ type Config struct {
 // Verifier parses and verifies tokens. It holds no per-request state and is
 // safe for concurrent use.
 type Verifier struct {
-	key              []byte
-	method           *jwt.SigningMethodHMAC
+	keys             *KeySet
 	parser           *jwt.Parser
 	expectedIssuer   string
 	expectedAudience string
@@ -142,14 +146,10 @@ func DecodeSecretKey(secret string) ([]byte, error) {
 
 // NewVerifier validates the configuration and returns a ready Verifier.
 func NewVerifier(cfg Config) (*Verifier, error) {
-	if cfg.SecretKeyBase64 == "" {
+	if cfg.SecretKeyBase64 == "" && strings.TrimSpace(cfg.KeySetJSON) == "" {
 		return nil, fmt.Errorf("%w: SecretKeyBase64 is empty", ErrMissingSecretKey)
 	}
-	key, err := DecodeSecretKey(cfg.SecretKeyBase64)
-	if err != nil {
-		return nil, fmt.Errorf("%w: not base64: %w", ErrInvalidSecretKey, err)
-	}
-	method, err := SigningMethodForKey(key)
+	keys, err := NewKeySet(cfg.SecretKeyBase64, cfg.KeySetJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 		// the authoritative one — no key is ever handed to a different
 		// algorithm — but a parser option that cannot be reached by a code path
 		// that forgets to check is cheap insurance.
-		jwt.WithValidMethods([]string{method.Alg()}),
+		jwt.WithValidMethods(keys.algorithms()),
 	}
 	if cfg.Leeway > 0 {
 		options = append(options, jwt.WithLeeway(cfg.Leeway))
@@ -176,8 +176,7 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 		options = append(options, jwt.WithTimeFunc(cfg.Now))
 	}
 	return &Verifier{
-		key:              key,
-		method:           method,
+		keys:             keys,
 		parser:           jwt.NewParser(options...),
 		expectedIssuer:   cfg.ExpectedIssuer,
 		expectedAudience: cfg.ExpectedAudience,
@@ -201,27 +200,33 @@ func (v *Verifier) Verify(token string) (*Principal, error) {
 	claims := jwt.MapClaims{}
 	parsed, err := v.parser.ParseWithClaims(token, claims, v.keyFunc)
 	if err != nil {
-		// WithValidMethods rejects a wrong algorithm before the key function
-		// runs, and reports it as a signature failure. Reading the algorithm off
-		// the partially parsed token recovers the specific error without
-		// matching on the library's message text.
-		if parsed != nil && parsed.Method != nil && parsed.Method.Alg() != v.method.Alg() {
-			return nil, fmt.Errorf("%w: header says %q", ErrUnexpectedAlgorithm, parsed.Method.Alg())
+		// WithValidMethods rejects an algorithm no key uses before the key
+		// function runs, and reports it as a signature failure. Re-running the
+		// key function on the partially parsed token recovers the specific error
+		// without matching on the library's message text.
+		if parsed != nil && parsed.Method != nil {
+			if _, keyErr := v.keyFunc(parsed); keyErr != nil {
+				return nil, keyErr
+			}
 		}
 		return nil, translateParseError(err)
 	}
 	return v.principalFrom(claims)
 }
 
-// keyFunc is the authoritative algorithm pin: the key is handed only to the one
-// variant its length derives, so no other algorithm — another HMAC variant,
-// "none", anything asymmetric — can reach signature verification even if the
-// parser option above were dropped.
+// keyFunc is the authoritative algorithm pin: the kid selects a configured key,
+// and that key is handed only to the one variant its length derives, so no
+// other algorithm — another HMAC variant, "none", anything asymmetric — can
+// reach signature verification even if the parser option above were dropped.
 func (v *Verifier) keyFunc(token *jwt.Token) (any, error) {
-	if token.Method.Alg() != v.method.Alg() {
+	key, err := v.keys.verificationKey(token.Header)
+	if err != nil {
+		return nil, err
+	}
+	if token.Method.Alg() != key.Method.Alg() {
 		return nil, fmt.Errorf("%w: header says %q", ErrUnexpectedAlgorithm, token.Method.Alg())
 	}
-	return v.key, nil
+	return key.Secret, nil
 }
 
 func translateParseError(err error) error {
@@ -229,7 +234,7 @@ func translateParseError(err error) error {
 	// parser reports a key function failure as unverifiable, so it has to be
 	// recognised before the coarser categories.
 	switch {
-	case errors.Is(err, ErrUnexpectedAlgorithm):
+	case errors.Is(err, ErrUnexpectedAlgorithm), errors.Is(err, ErrUnknownKeyID):
 		return err
 	case errors.Is(err, jwt.ErrTokenExpired):
 		return fmt.Errorf("%w: %w", ErrTokenExpired, err)

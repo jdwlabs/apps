@@ -40,21 +40,22 @@ The service needs a reachable Postgres carrying the `auth` schema — the
 
 ## Environment
 
-| Variable                               | Default    | Purpose                                      |
-| -------------------------------------- | ---------- | -------------------------------------------- |
-| `UR_JWT_SECRET_KEY`                    | _required_ | Base64 HMAC key shared with the token issuer |
-| `UR_PG_DATASOURCE_URL`                 | _required_ | JDBC URL of the auth database                |
-| `UR_PG_USERNAME`                       | —          | Database user                                |
-| `UR_PG_PASSWORD`                       | —          | Database password                            |
-| `PS_PORT`                              | `8080`     | Listen port                                  |
-| `PS_JWT_ISSUER_ORIGIN`                 | _required_ | Origin the tokens are minted from            |
-| `PS_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset      | `true` accepts a token from any issuer       |
-| `PS_DB_MAX_CONNECTIONS`                | `5`        | Connection pool ceiling                      |
-| `PS_DB_MIN_CONNECTIONS`                | `2`        | Connection pool floor                        |
-| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | any origin | Comma-separated allowed-origin patterns      |
-| `PS_CORS_ALLOWED_METHODS`              | seven      | Comma-separated preflight methods            |
-| `PS_CORS_ALLOWED_HEADERS`              | two        | Comma-separated preflight headers            |
-| `PS_SHUTDOWN_TIMEOUT_SECONDS`          | `10`       | Drain window on `SIGTERM`                    |
+| Variable                               | Default                                     | Purpose                                                                                                           |
+| -------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `UR_JWT_SECRET_KEY`                    | _required_ unless `UR_JWT_KEYS` replaces it | Base64 HMAC key shared with the token issuer                                                                      |
+| `UR_JWT_KEYS`                          | unset                                       | Keyed secrets, see the [key rotation runbook](https://github.com/jdwlabs/apps/blob/main/docs/jwt-key-rotation.md) |
+| `UR_PG_DATASOURCE_URL`                 | _required_                                  | JDBC URL of the auth database                                                                                     |
+| `UR_PG_USERNAME`                       | —                                           | Database user                                                                                                     |
+| `UR_PG_PASSWORD`                       | —                                           | Database password                                                                                                 |
+| `PS_PORT`                              | `8080`                                      | Listen port                                                                                                       |
+| `PS_JWT_ISSUER_ORIGIN`                 | _required_                                  | Origin the tokens are minted from                                                                                 |
+| `PS_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                                       | `true` accepts a token from any issuer                                                                            |
+| `PS_DB_MAX_CONNECTIONS`                | `5`                                         | Connection pool ceiling                                                                                           |
+| `PS_DB_MIN_CONNECTIONS`                | `2`                                         | Connection pool floor                                                                                             |
+| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | any origin                                  | Comma-separated allowed-origin patterns                                                                           |
+| `PS_CORS_ALLOWED_METHODS`              | seven                                       | Comma-separated preflight methods                                                                                 |
+| `PS_CORS_ALLOWED_HEADERS`              | two                                         | Comma-separated preflight headers                                                                                 |
+| `PS_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                                        | Drain window on `SIGTERM`                                                                                         |
 
 ## Observability
 

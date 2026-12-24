@@ -65,6 +65,7 @@ type Config struct {
 	MaxConnections            int32
 	MinConnections            int32
 	SecretKeyBase64           string
+	KeySetJSON                string
 	ExpectedIssuer            string
 	ExpectedAudience          string
 	AllowAnyIssuerAndAudience bool
@@ -74,7 +75,7 @@ type Config struct {
 }
 
 func configFromEnvironment() (Config, error) {
-	secret, err := auth.SecretKeyFromEnv()
+	secret, keySet, err := auth.KeyMaterialFromEnv()
 	if err != nil {
 		return Config{}, err
 	}
@@ -95,6 +96,7 @@ func configFromEnvironment() (Config, error) {
 		MaxConnections:  envInt32(envMaxConnections, defaultMaxConnections),
 		MinConnections:  envInt32(envMinConnections, defaultMinConnections),
 		SecretKeyBase64: secret,
+		KeySetJSON:      keySet,
 		CORS: servicehttp.CORS{
 			AllowedOriginPatterns: envList(envCORSOriginPatterns, defaultCORSOriginPattern),
 			AllowedMethods:        envList(envCORSAllowedMethods, defaultCORSMethods),

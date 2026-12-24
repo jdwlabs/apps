@@ -44,22 +44,24 @@ verifiers refuse.
 
 ## Environment
 
-| Variable                               | Default    | Purpose                                            |
-| -------------------------------------- | ---------- | -------------------------------------------------- |
-| `UR_JWT_SECRET_KEY`                    | _required_ | Base64 HMAC key shared with every verifier         |
-| `UR_JWT_EXPIRATION_TIME_MS`            | `7200000`  | Token lifetime                                     |
-| `UR_PG_DATASOURCE_URL`                 | _required_ | JDBC URL of the auth database                      |
-| `UR_PG_USERNAME`                       | —          | Database user                                      |
-| `UR_PG_PASSWORD`                       | —          | Database password                                  |
-| `ID_PORT`                              | `8080`     | Listen port                                        |
-| `ID_JWT_ISSUER_ORIGIN`                 | _required_ | Origin stamped into every token this service mints |
-| `ID_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset      | `true` accepts a token from any issuer             |
-| `ID_DB_MAX_CONNECTIONS`                | `5`        | Connection pool ceiling                            |
-| `ID_DB_MIN_CONNECTIONS`                | `2`        | Connection pool floor                              |
-| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | any origin | Comma-separated allowed-origin patterns            |
-| `ID_CORS_ALLOWED_METHODS`              | seven      | Comma-separated preflight methods                  |
-| `ID_CORS_ALLOWED_HEADERS`              | two        | Comma-separated preflight headers                  |
-| `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`       | Drain window on `SIGTERM`                          |
+| Variable                               | Default                                     | Purpose                                                                                                           |
+| -------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `UR_JWT_SECRET_KEY`                    | _required_ unless `UR_JWT_KEYS` replaces it | Base64 HMAC key shared with every verifier                                                                        |
+| `UR_JWT_KEYS`                          | unset                                       | Keyed secrets, see the [key rotation runbook](https://github.com/jdwlabs/apps/blob/main/docs/jwt-key-rotation.md) |
+| `UR_JWT_SIGNING_KEY_ID`                | unset                                       | Kid to mint with; unset mints with the unkeyed secret                                                             |
+| `UR_JWT_EXPIRATION_TIME_MS`            | `7200000`                                   | Token lifetime                                                                                                    |
+| `UR_PG_DATASOURCE_URL`                 | _required_                                  | JDBC URL of the auth database                                                                                     |
+| `UR_PG_USERNAME`                       | —                                           | Database user                                                                                                     |
+| `UR_PG_PASSWORD`                       | —                                           | Database password                                                                                                 |
+| `ID_PORT`                              | `8080`                                      | Listen port                                                                                                       |
+| `ID_JWT_ISSUER_ORIGIN`                 | _required_                                  | Origin stamped into every token this service mints                                                                |
+| `ID_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                                       | `true` accepts a token from any issuer                                                                            |
+| `ID_DB_MAX_CONNECTIONS`                | `5`                                         | Connection pool ceiling                                                                                           |
+| `ID_DB_MIN_CONNECTIONS`                | `2`                                         | Connection pool floor                                                                                             |
+| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | any origin                                  | Comma-separated allowed-origin patterns                                                                           |
+| `ID_CORS_ALLOWED_METHODS`              | seven                                       | Comma-separated preflight methods                                                                                 |
+| `ID_CORS_ALLOWED_HEADERS`              | two                                         | Comma-separated preflight headers                                                                                 |
+| `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                                        | Drain window on `SIGTERM`                                                                                         |
 
 ## Observability
 

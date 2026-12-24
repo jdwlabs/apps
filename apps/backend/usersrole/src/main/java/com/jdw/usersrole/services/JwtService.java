@@ -3,10 +3,13 @@ package com.jdw.usersrole.services;
 import com.jdw.usersrole.metrics.ExecutionTimeLogger;
 import com.jdw.usersrole.models.SecurityUser;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Header;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
@@ -28,6 +31,40 @@ public class JwtService {
     private String jwtExpirationTimeMs;
     @Value("${app.jwt.secret-key}")
     private String secretKey;
+    @Value("${app.jwt.key-set:}")
+    private String keySet;
+    @Value("${app.jwt.signing-key-id:}")
+    private String signingKeyId;
+
+    private Map<String, SecretKey> keyedKeys = Map.of();
+
+    /**
+     * Fails the boot on unusable key configuration. With neither a key set nor a
+     * signing key id there is nothing new to check, and the unkeyed secret is
+     * read on first use as before.
+     */
+    @PostConstruct
+    void loadKeys() {
+        boolean hasKeySet = keySet != null && !keySet.isBlank();
+        String signingId = signingKeyId == null ? "" : signingKeyId.strip();
+        // Stored before the early return: a blank id left as configured would
+        // read as naming a key that does not exist.
+        signingKeyId = signingId;
+        if (!hasKeySet && signingId.isEmpty()) {
+            return;
+        }
+        keyedKeys = hasKeySet ? JwtKeySet.parse(keySet) : Map.of();
+        if (!signingId.isEmpty() && !keyedKeys.containsKey(signingId)) {
+            throw new IllegalStateException("UR_JWT_SIGNING_KEY_ID names no key in UR_JWT_KEYS");
+        }
+        boolean hasUnkeyed = secretKey != null && !secretKey.isEmpty();
+        if (hasUnkeyed) {
+            requireUsableUnkeyedSecret();
+        } else if (signingId.isEmpty()) {
+            throw new IllegalStateException(
+                    "UR_JWT_SIGNING_KEY_ID is unset and there is no UR_JWT_SECRET_KEY to fall back to");
+        }
+    }
 
     public String getEmailAddress(String authorizationHeader) {
         log.debug("Retrieving email address with: authorizationHeader={}", authorizationHeader);
@@ -69,8 +106,11 @@ public class JwtService {
         claims.put("iss", issuerUrl + "/auth/authenticate");
         claims.put("jti", UUID.randomUUID().toString());
         claims.put("nbf", now);
-        return Jwts
-                .builder()
+        var builder = Jwts.builder();
+        if (mintsKeyed()) {
+            builder.header().keyId(signingKeyId).and();
+        }
+        return builder
                 .claims(claims)
                 .subject(userDetails.getUsername())
                 .issuedAt(now)
@@ -98,7 +138,7 @@ public class JwtService {
         log.debug("Extracting all claims with: jwtToken={}", jwtToken);
         return Jwts
                 .parser()
-                .verifyWith(getSignInKey())
+                .keyLocator(this::verificationKey)
                 .build()
                 .parseSignedClaims(jwtToken)
                 .getPayload();
@@ -106,8 +146,47 @@ public class JwtService {
 
     protected SecretKey getSignInKey() {
         log.debug("Retrieving sign in key");
+        return mintsKeyed() ? keyedKeys.get(signingKeyId) : unkeyedKey();
+    }
+
+    private boolean mintsKeyed() {
+        return signingKeyId != null && !signingKeyId.isEmpty();
+    }
+
+    private SecretKey unkeyedKey() {
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         return Keys.hmacShaKeyFor(keyBytes);
+    }
+
+    private void requireUsableUnkeyedSecret() {
+        try {
+            unkeyedKey();
+        } catch (RuntimeException e) {
+            // No cause: decoder messages quote characters of the secret.
+            throw new IllegalStateException("UR_JWT_SECRET_KEY is not base64 of at least 32 bytes");
+        }
+    }
+
+    /**
+     * Resolves the one key a token may be checked against, and the one
+     * algorithm that key derives. The header selects among configured keys and
+     * is otherwise only compared, never obeyed.
+     */
+    private SecretKey verificationKey(Header header) {
+        SecretKey key;
+        if (header.containsKey("kid")) {
+            key = header.get("kid") instanceof String id ? keyedKeys.get(id) : null;
+        } else {
+            key = secretKey == null || secretKey.isEmpty() ? null : unkeyedKey();
+        }
+        if (key == null) {
+            throw new UnsupportedJwtException("No configured key for the token's key id");
+        }
+        // jjwt names the key "HmacSHA512" where the token header says "HS512".
+        if (!("HS" + key.getAlgorithm().substring("HmacSHA".length())).equals(header.getAlgorithm())) {
+            throw new UnsupportedJwtException("Token is not signed with the algorithm the key derives");
+        }
+        return key;
     }
 
     private long getJwtExpirationTimeMs() {
