@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	texttemplate "text/template"
+	"time"
 	"unicode"
 )
 
@@ -22,6 +23,8 @@ const (
 	ResetPassword = "reset-password"
 
 	maxExpiryMinutes = 7 * 24 * 60
+	// A link with less time left than this would be dead before it is opened.
+	minLinkLife = 30 * time.Second
 )
 
 //go:embed files
@@ -31,6 +34,21 @@ var files embed.FS
 type Data struct {
 	Link             string `json:"link"`
 	ExpiresInMinutes int    `json:"expiresInMinutes"`
+}
+
+// Aged returns the data as it stands once age has passed since the link was
+// made, so a mail that waited states the time really left. It returns
+// ErrExpired when the link is no longer worth sending.
+func (d Data) Aged(age time.Duration) (Data, error) {
+	if d.ExpiresInMinutes < 1 || d.ExpiresInMinutes > maxExpiryMinutes {
+		return d, ErrExpiry
+	}
+	left := time.Duration(d.ExpiresInMinutes)*time.Minute - max(age, 0)
+	if left < minLinkLife {
+		return d, ErrExpired
+	}
+	d.ExpiresInMinutes = int((left + time.Minute - 1) / time.Minute)
+	return d, nil
 }
 
 type Rendered struct {
@@ -43,6 +61,7 @@ var (
 	ErrUnknownTemplate = errors.New("no such template and locale")
 	ErrLink            = errors.New("the link is not an https url on an allowed host")
 	ErrExpiry          = errors.New("the expiry is out of range")
+	ErrExpired         = errors.New("the link expired before the message could be sent")
 )
 
 type definition struct {

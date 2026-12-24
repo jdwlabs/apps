@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS mail.outbox (
     lease_until         timestamptz,
     last_error          text,
     provider_message_id text,
+    -- The link's expiresInMinutes counts from here.
     created_at          timestamptz NOT NULL DEFAULT now(),
     sent_at             timestamptz
 );

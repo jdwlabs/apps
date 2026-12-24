@@ -32,7 +32,8 @@ The provider may already have it. Search the provider's log for the Message-ID
 - Not there: requeue it, as below. Requeueing without looking can send it twice.
 
 A verification or reset link may have expired by then. In that case leave the
-row and let the user ask again, which creates a new message id.
+row and let the user ask again, which creates a new message id. A requeued row
+whose link has expired fails again without being sent.
 
 ## Requeue
 
@@ -44,7 +45,9 @@ WHERE message_id = '...' AND status IN ('failed', 'unknown');
 
 ## Budget used up
 
-Nothing is lost: messages go out after 00:00 UTC, or on the first of the month.
+Messages wait until 00:00 UTC, or the first of the month. Those whose link has
+expired by then are not sent: they become `failed` with `the link expired before
+the message could be sent`, and the user has to ask again.
 To raise a limit, set `MG_DAILY_LIMIT` or `MG_MONTHLY_LIMIT` to what the
 provider account really allows and restart. Waiting messages are picked up at
 once.

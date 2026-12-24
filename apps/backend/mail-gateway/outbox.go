@@ -58,6 +58,7 @@ type Claim struct {
 	TemplateID string
 	Locale     string
 	Data       []byte
+	CreatedAt  time.Time
 	// Attempts counts this one.
 	Attempts int
 
@@ -97,13 +98,13 @@ func (o *Outbox) Claim(ctx context.Context, now time.Time, lease time.Duration, 
 	next := Claim{token: rand.Text(), periods: limits.periods(now)}
 	err = pgx.BeginFunc(ctx, o.pool, func(tx pgx.Tx) error {
 		row := tx.QueryRow(ctx, `
-			SELECT message_id, recipient, template_id, locale, data, attempts + 1
+			SELECT message_id, recipient, template_id, locale, data, created_at, attempts + 1
 			FROM mail.outbox
 			WHERE status = 'pending' AND next_attempt_at <= $1
 			ORDER BY next_attempt_at, created_at
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1`, now)
-		if err := row.Scan(&next.MessageID, &next.Recipient, &next.TemplateID, &next.Locale, &next.Data, &next.Attempts); err != nil {
+		if err := row.Scan(&next.MessageID, &next.Recipient, &next.TemplateID, &next.Locale, &next.Data, &next.CreatedAt, &next.Attempts); err != nil {
 			return err
 		}
 		for _, period := range next.periods {

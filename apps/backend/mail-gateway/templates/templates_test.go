@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -118,5 +119,31 @@ func TestRenderRefusals(t *testing.T) {
 	}
 	if _, err := New(nil); err == nil {
 		t.Error("a renderer without an allow-list was built")
+	}
+}
+
+func TestAged(t *testing.T) {
+	for name, test := range map[string]struct {
+		minutes int
+		age     time.Duration
+		want    int
+		err     error
+	}{
+		"fresh":                 {30, 0, 30, nil},
+		"seconds old":           {30, 5 * time.Second, 30, nil},
+		"waited":                {30, 20 * time.Minute, 10, nil},
+		"made by a fast clock":  {30, -time.Minute, 30, nil},
+		"shortest link, polled": {1, 5 * time.Second, 1, nil},
+		"about to expire":       {30, 29*time.Minute + 45*time.Second, 0, ErrExpired},
+		"expired":               {30, 30 * time.Minute, 0, ErrExpired},
+		"out of range":          {maxExpiryMinutes + 1, 0, 0, ErrExpiry},
+		"no expiry":             {0, 0, 0, ErrExpiry},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := Data{ExpiresInMinutes: test.minutes}.Aged(test.age)
+			if !errors.Is(err, test.err) || (err == nil && got.ExpiresInMinutes != test.want) {
+				t.Errorf("got %d minutes and %v, want %d and %v", got.ExpiresInMinutes, err, test.want, test.err)
+			}
+		})
 	}
 }

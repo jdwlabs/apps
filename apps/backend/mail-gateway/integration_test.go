@@ -214,14 +214,23 @@ func newWorker(t *testing.T, outbox *Outbox, adapter Adapter, limits Limits, at 
 
 var plenty = Limits{Daily: 1000, Monthly: 10000}
 
-// request inserts the way a requester does, inside its own transaction.
+// longLived outlasts every retry and a daily budget window.
+const longLived = 7 * 24 * 60
+
+// request inserts the way a requester does, inside its own transaction. The row
+// is stamped with the test clock, which the link's expiry counts from.
 func request(t *testing.T, outbox *Outbox, id string) {
 	t.Helper()
+	requestExpiring(t, outbox, id, 30, testClock().Now())
+}
+
+func requestExpiring(t *testing.T, outbox *Outbox, id string, minutes int, created time.Time) {
+	t.Helper()
 	_, err := outbox.pool.Exec(context.Background(), `
-		INSERT INTO mail.outbox (message_id, recipient, template_id, locale, data)
-		VALUES ($1, $2, 'verify-email', 'en', $3)
+		INSERT INTO mail.outbox (message_id, recipient, template_id, locale, data, created_at)
+		VALUES ($1, $2, 'verify-email', 'en', $3, $4)
 		ON CONFLICT (message_id) DO NOTHING`,
-		id, id+"@example.test", map[string]any{"link": testLink, "expiresInMinutes": 30})
+		id, id+"@example.test", map[string]any{"link": testLink, "expiresInMinutes": minutes}, created)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +437,7 @@ func TestRefusedAttemptsBackOffThenFailWithoutSpendingBudget(t *testing.T) {
 	}}
 	at := testClock()
 	worker := newWorker(t, outbox, adapter, plenty, at)
-	request(t, outbox, "down")
+	requestExpiring(t, outbox, "down", longLived, at.Now())
 
 	drain(t, worker)
 	at.Set(at.Now().Add(firstRetry - time.Second))
@@ -454,9 +463,9 @@ func TestPermanentRefusalAndBadRequestsFailAndStay(t *testing.T) {
 	worker := newWorker(t, outbox, adapter, plenty, testClock())
 	request(t, outbox, "bounced")
 	if _, err := outbox.pool.Exec(context.Background(), `
-		INSERT INTO mail.outbox (message_id, recipient, template_id, data) VALUES
-		('evil-link', 'a@example.test', 'verify-email', '{"link":"https://evil.test/","expiresInMinutes":5}'),
-		('not-object', 'a@example.test', 'verify-email', '"secret-token-value"')`); err != nil {
+		INSERT INTO mail.outbox (message_id, recipient, template_id, data, created_at) VALUES
+		('evil-link', 'a@example.test', 'verify-email', '{"link":"https://evil.test/","expiresInMinutes":5}', $1),
+		('not-object', 'a@example.test', 'verify-email', '"secret-token-value"', $1)`, testClock().Now()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -489,18 +498,20 @@ func TestBudgetDefersAndSendsAfterTheWindowResets(t *testing.T) {
 	for name, test := range map[string]struct {
 		limits Limits
 		window string
-		next   func(time.Time) time.Time
+		day    int
 	}{
-		"daily":   {Limits{Daily: 2, Monthly: 100}, windowDay, func(n time.Time) time.Time { return n.AddDate(0, 0, 1) }},
-		"monthly": {Limits{Daily: 100, Monthly: 2}, windowMonth, func(n time.Time) time.Time { return n.AddDate(0, 1, 0) }},
+		"daily": {Limits{Daily: 3, Monthly: 100}, windowDay, 15},
+		// The last day of the month, so the links outlive the wait.
+		"monthly": {Limits{Daily: 100, Monthly: 3}, windowMonth, 31},
 	} {
 		t.Run(name, func(t *testing.T) {
 			outbox := newOutbox(t)
 			adapter := &recorder{}
 			at := testClock()
+			at.Set(time.Date(at.Now().Year(), time.March, test.day, 12, 0, 0, 0, time.UTC))
 			worker := newWorker(t, outbox, adapter, test.limits, at)
 			for i := range 5 {
-				request(t, outbox, fmt.Sprintf("m-%d", i))
+				requestExpiring(t, outbox, fmt.Sprintf("m-%d", i), longLived, at.Now())
 			}
 			drain(t, worker)
 			drain(t, worker)
@@ -509,21 +520,83 @@ func TestBudgetDefersAndSendsAfterTheWindowResets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if adapter.count() != 2 || state.byStatus[statusPending] != 3 || state.deferred != 3 {
-				t.Fatalf("sent %d, state %+v: want 2 sent and 3 deferred", adapter.count(), state)
+			if adapter.count() != 3 || state.byStatus[statusPending] != 2 || state.deferred != 2 {
+				t.Fatalf("sent %d, state %+v: want 3 sent and 2 deferred", adapter.count(), state)
 			}
-			if got := testutil.ToFloat64(worker.Metrics.deferred.WithLabelValues(test.window)); got != 3 {
-				t.Errorf("deferred metric %v, want 3", got)
+			if got := testutil.ToFloat64(worker.Metrics.deferred.WithLabelValues(test.window)); got != 2 {
+				t.Errorf("deferred metric %v, want 2", got)
 			}
 
-			at.Set(test.next(at.Now()))
-			drain(t, worker)
-			at.Set(test.next(at.Now()))
+			at.Set(at.Now().AddDate(0, 0, 1))
 			drain(t, worker)
 			if adapter.count() != 5 || len(adapter.sent) != 5 {
 				t.Errorf("sent %d of %d messages, want all 5 once", adapter.count(), len(adapter.sent))
 			}
 		})
+	}
+}
+
+func TestExpiredLinkIsNeverSent(t *testing.T) {
+	for name, test := range map[string]struct {
+		limits Limits
+		refuse bool
+		wait   time.Duration
+	}{
+		"while the budget was used up": {Limits{Daily: 1, Monthly: 100}, false, 24 * time.Hour},
+		"while the server was down":    {plenty, true, 30 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			outbox := newOutbox(t)
+			refuse := test.refuse
+			adapter := &recorder{send: func(context.Context, Message) error {
+				if refuse {
+					return ErrNotAccepted
+				}
+				return nil
+			}}
+			at := testClock()
+			worker := newWorker(t, outbox, adapter, test.limits, at)
+			if !test.refuse {
+				requestExpiring(t, outbox, "first", longLived, at.Now().Add(-time.Hour))
+				drain(t, worker)
+			}
+			request(t, outbox, "late")
+			drain(t, worker)
+			if got := statusOf(t, outbox, "late"); got != statusPending {
+				t.Fatalf("status %s before the wait, want pending", got)
+			}
+
+			refuse = false
+			at.Set(at.Now().Add(test.wait))
+			drain(t, worker)
+
+			if adapter.sent["late"] != 0 || statusOf(t, outbox, "late") != statusFailed {
+				t.Errorf("sent %d times, status %s: want 0 and failed", adapter.sent["late"], statusOf(t, outbox, "late"))
+			}
+			if got := testutil.ToFloat64(worker.Metrics.failed); got != 1 {
+				t.Errorf("failed metric %v, want 1", got)
+			}
+			if used := dayUsed(t, worker); used != 0 {
+				t.Errorf("budget used %d, want 0", used)
+			}
+		})
+	}
+}
+
+func TestDelayedMailStatesTheTimeLeft(t *testing.T) {
+	outbox := newOutbox(t)
+	var text string
+	adapter := &recorder{send: func(_ context.Context, message Message) error {
+		text = message.Text
+		return nil
+	}}
+	at := testClock()
+	request(t, outbox, "delayed")
+	at.Set(at.Now().Add(20 * time.Minute))
+	drain(t, newWorker(t, outbox, adapter, plenty, at))
+
+	if !strings.Contains(text, "expires in 10 minutes") {
+		t.Errorf("want 10 minutes left:\n%s", text)
 	}
 }
 

@@ -22,6 +22,10 @@ inserted. It may hold letters, digits, `.`, `_` and `-`, up to 128 characters,
 and must be generated, never derived from a token or an address: it is logged. The
 requester's database role needs `INSERT` on `mail.outbox`.
 
+`expiresInMinutes` counts from the row's `created_at`, so insert the row when the
+link is made. The mail states the time left when it is sent, and a link that has
+expired by then is never sent.
+
 ## Delivery guarantee
 
 SMTP has no idempotent hand-off, so exactly-once is not possible. The gateway
@@ -32,6 +36,7 @@ chooses **at most one automatic hand-off**:
 | The server took the message                  | `sent`                        |
 | It refused temporarily, or was never reached | retried, 12 attempts in total |
 | It refused permanently, or rendering failed  | `failed`                      |
+| The link expired before it could be sent     | `failed`, never sent          |
 | No answer after the message was handed over  | `unknown`, never resent       |
 | The consumer died while holding the message  | `unknown`, never resent       |
 
@@ -43,7 +48,7 @@ No row is deleted. `failed` and `unknown` rows wait for a person; see the
 Each attempt reserves one send from the UTC day and the UTC month, and gets it
 back when the server did not take the message. When either is used up, waiting
 messages stay `pending`, are counted as deferred and go out after the window
-resets.
+resets, unless their link has expired by then.
 
 ## Configuration
 

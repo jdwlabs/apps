@@ -107,7 +107,7 @@ func (w *Worker) deliver(ctx context.Context, claim *Claim) {
 	message, err := w.render(claim)
 	if err != nil {
 		w.Metrics.failed.Inc()
-		log.Error("the message could not be rendered", "error", err)
+		log.Error("the message cannot be sent", "error", err)
 		w.record(ctx, log, func(ctx context.Context) error {
 			return w.Outbox.Release(ctx, claim, statusFailed, err.Error(), w.Now())
 		})
@@ -151,6 +151,12 @@ func (w *Worker) render(claim *Claim) (Message, error) {
 	if err := json.Unmarshal(claim.Data, &data); err != nil {
 		// The decoder's message can quote the value.
 		return Message{}, errors.New("the data is not a valid template payload")
+	}
+	// A retry or a used-up budget can hold a message for longer than its link
+	// lives. A dead link is given up on: the user asks again for a new one.
+	data, err := data.Aged(w.Now().Sub(claim.CreatedAt))
+	if err != nil {
+		return Message{}, err
 	}
 	mail, err := w.Renderer.Render(claim.TemplateID, claim.Locale, data)
 	if err != nil {
