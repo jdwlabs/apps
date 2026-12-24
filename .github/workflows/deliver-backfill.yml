@@ -7,8 +7,8 @@ name: Deliver Backfill
 # image behind it. `nx release` will not re-tag those versions, and the CI
 # release job only runs on push, so nothing reaches them again on its own.
 #
-# Each pair is built from its own release tag, so the code the build-image and
-# update-app targets compile is the one that shipped with that release - the
+# Each pair is built from its own release tag, so the code the build-image
+# target compiles is the one that shipped with that release - the
 # published image matches the tag rather than current main.
 on:
   workflow_dispatch:
@@ -77,7 +77,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      # Serialised: update-app pushes a chart bump to the deployments repo, and
+      # Serialised: each job merges a chart bump into the deployments repo, and
       # parallel jobs would race each other onto a moving tip.
       max-parallel: 1
       matrix:
@@ -91,19 +91,19 @@ jobs:
         with:
           ref: refs/tags/${{ matrix.tag }}
       - name: Setup Java
-        uses: actions/setup-java@v6.0.0
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '21'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.3.0
+        uses: gradle/actions/setup-gradle@v6.5.0
       - name: Warm Gradle
         working-directory: apps/backend/usersrole
         run: ./gradlew help -q
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.0.10
+        uses: pnpm/action-setup@v6.1.1
       - name: Setup Node
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           cache: pnpm
@@ -118,15 +118,20 @@ jobs:
           # --silent keeps pnpm's own lockfile/progress chatter off stdout;
           # without it that text lands in the pipe ahead of the JSON and jq
           # aborts. Same failure that stranded these versions in the first place.
-          available=$(pnpm --silent exec nx show project "$PROJECT" --json | jq -r '.targets | keys | join(" ")')
+          project_json=$(pnpm --silent exec nx show project "$PROJECT" --json)
+          available=$(jq -r '.targets | keys | join(" ")' <<<"$project_json")
           echo "Targets: $available"
-          for target in build-image update-app update-description; do
+          for target in build-image update-description; do
             case " $available " in
               *" $target "*) present=true ;;
               *) present=false ;;
             esac
             echo "${target//-/_}=$present" >> "$GITHUB_OUTPUT"
           done
+          # A project opts in to the chart bump with the delivery:chart tag. This
+          # checkout is the release's own tag, and releases cut before that tag
+          # existed declare an update-app target instead, so either one counts.
+          echo "update_app=$(jq -r '((.tags // []) | index("delivery:chart") != null) or (.targets | has("update-app"))' <<<"$project_json")" >> "$GITHUB_OUTPUT"
       - name: Verify Version Matches Tag
         env:
           PROJECT: ${{ matrix.project }}
@@ -170,16 +175,16 @@ jobs:
           echo "$file = $actual"
       - if: ${{ steps.targets.outputs.build_image == 'true' }}
         name: Login to Docker Hub
-        uses: docker/login-action@v4.6.0
+        uses: docker/login-action@v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
       - if: ${{ steps.targets.outputs.build_image == 'true' }}
         name: Set up QEMU
-        uses: docker/setup-qemu-action@v4.3.0
+        uses: docker/setup-qemu-action@v4.4.0
       - if: ${{ steps.targets.outputs.build_image == 'true' }}
         name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.3.0
+        uses: docker/setup-buildx-action@v4.4.1
         with:
           driver: 'docker-container'
           platforms: 'linux/amd64,linux/arm64'
@@ -191,15 +196,14 @@ jobs:
         run: pnpm exec nx run "$PROJECT":build-image
       - if: ${{ steps.targets.outputs.update_app == 'true' && !inputs.skip-update-app }}
         name: Update Deployments Chart
-        env:
-          PROJECT: ${{ matrix.project }}
-          RELEASE_VERSION: ${{ matrix.version }}
-          GH_APP_ID: ${{ secrets.RELEASE_APP_ID }}
-          GH_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-        run: |
-          git config --global user.email "294056722+jdwlabs-release-bot[bot]@users.noreply.github.com"
-          git config --global user.name "jdwlabs-release-bot[bot]"
-          pnpm exec nx run "$PROJECT":update-app
+        uses: jdwlabs/.github/actions/bump-app-version@d5c24e35745d14b10f26ce28cd42bc3ae6ef4da3 # main as of 2026-12-18 (jdwlabs/.github has no tagged releases)
+        with:
+          chart-path: charts/${{ matrix.project }}/Chart.yaml
+          version: ${{ matrix.version }}
+          project-name: ${{ matrix.project }}
+          deployments-repo: jdwlabs/deployments
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - if: ${{ steps.targets.outputs.update_description == 'true' }}
         name: Update Docker Hub Description
         env:
