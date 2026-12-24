@@ -70,6 +70,9 @@ type firing struct {
 	// repeat whose value grew is not mistaken for a repeat of the same news.
 	value    float64
 	hasValue bool
+	// failed marks a ticket filed or updated without an analysis, so the next
+	// firing is investigated rather than skipped as a repeat.
+	failed bool
 	// datalossNoted is when a data-loss resolve was recorded on the ticket.
 	// It is deliberately not resolvedAt: that is the pending-close clock, and
 	// a data-loss ticket never closes itself.
@@ -98,6 +101,7 @@ type Pipeline struct {
 	dataloss   datalossPolicy
 
 	counters counters
+	outage   outage
 
 	mu     sync.Mutex
 	active map[string]firing
@@ -499,6 +503,7 @@ func (p *Pipeline) closeIfStillDue(ctx context.Context, due pendingClose) {
 // way the Holmes failure notice does.
 func (p *Pipeline) handleResolved(ctx context.Context, a Alert) error {
 	log := p.log.With("fingerprint", a.Fingerprint, "alert", a.Name())
+	p.outage.untold(unfiledSubject(a))
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resolveHandlingTimeout)
 	defer cancel()
 
@@ -637,7 +642,16 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	// cost, so a repeat of a firing episode this process already investigated
 	// is recorded on the existing ticket instead.
 	var growth string
-	if f, ok := p.repeatOf(a); ok {
+	switch f, ok := p.repeatOf(a); {
+	case !ok:
+	case f.failed:
+		// Never investigated successfully, so not a repeat of anything.
+		if p.grewSince(a, f) {
+			next, _ := p.dataloss.value(a)
+			growth = growthNote(f.value, next)
+			p.counters.datalossGrowth.Add(1)
+		}
+	default:
 		open, err := p.jira.IsOpen(ctx, f.issue)
 		switch {
 		case err != nil:
@@ -676,18 +690,13 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 
 	an, err := p.holmes.Investigate(ctx, a)
 	if err != nil {
-		// Holmes is terminal: nothing to fan out. Still tell humans so they
-		// are not left blind. The per-alert context is usually already dead
-		// here (deadline expired mid-investigation), so the notice gets a
-		// short-lived context of its own.
+		p.counters.investigationsFailed.Add(1)
 		log.Error("holmes investigation failed", "err", err)
-		nctx, ncancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer ncancel()
-		if derr := p.discord.Notify(nctx, a, Analysis{RootCause: "⚠️ investigation failed: " + err.Error()}, "", nil, nil); derr != nil {
-			log.Error("discord failure notice failed", "err", derr)
-		}
+		p.handleFailure(ctx, a, growth, err)
 		return err
 	}
+	p.counters.investigationsOK.Add(1)
+	p.announceRecovery(ctx)
 
 	if growth != "" {
 		an.RootCause = growth + "\n\n" + an.RootCause
@@ -703,9 +712,12 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 
 	var issue IssueKey
 	if k, jerr := p.jira.Upsert(ctx, a, an); jerr != nil {
+		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed", "err", jerr)
 	} else {
 		issue = k
+		p.outage.analysed(k)
+		p.outage.untold(unfiledSubject(a))
 		p.remember(a, issue, false)
 		p.trackSiblings(a, issue, false)
 	}

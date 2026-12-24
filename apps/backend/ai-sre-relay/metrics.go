@@ -16,6 +16,12 @@ import (
 type counters struct {
 	investigationsRun atomic.Int64
 	repeatsSkipped    atomic.Int64
+	// investigationsOK and investigationsFailed split investigationsRun by
+	// outcome: failures with no successes is a dead investigator.
+	investigationsOK     atomic.Int64
+	investigationsFailed atomic.Int64
+	// jiraUpsertFailures counts alerts whose ticket could not be written.
+	jiraUpsertFailures atomic.Int64
 	// reposRejected counts remediations produced and then dropped at the
 	// allowlist. It is the difference between "no alert ever warranted a PR"
 	// and "every PR this arm proposed was aimed somewhere it may not write" —
@@ -81,6 +87,13 @@ func (c *counters) writeTo(w io.Writer) {
 	fmt.Fprint(w, "# HELP ai_sre_relay_investigations_run_total Alert investigations executed.\n")
 	fmt.Fprint(w, "# TYPE ai_sre_relay_investigations_run_total counter\n")
 	fmt.Fprintf(w, "ai_sre_relay_investigations_run_total %d\n", c.investigationsRun.Load())
+	fmt.Fprint(w, "# HELP ai_sre_relay_investigations_total Finished investigations by result.\n")
+	fmt.Fprint(w, "# TYPE ai_sre_relay_investigations_total counter\n")
+	fmt.Fprintf(w, "ai_sre_relay_investigations_total{result=\"ok\"} %d\n", c.investigationsOK.Load())
+	fmt.Fprintf(w, "ai_sre_relay_investigations_total{result=\"failed\"} %d\n", c.investigationsFailed.Load())
+	fmt.Fprint(w, "# HELP ai_sre_relay_jira_upsert_failures_total Alerts whose Jira ticket could not be filed or updated.\n")
+	fmt.Fprint(w, "# TYPE ai_sre_relay_jira_upsert_failures_total counter\n")
+	fmt.Fprintf(w, "ai_sre_relay_jira_upsert_failures_total %d\n", c.jiraUpsertFailures.Load())
 	fmt.Fprint(w, "# HELP ai_sre_relay_repeats_skipped_total Repeat notifications not investigated because an open ticket already covers the firing episode.\n")
 	fmt.Fprint(w, "# TYPE ai_sre_relay_repeats_skipped_total counter\n")
 	fmt.Fprintf(w, "ai_sre_relay_repeats_skipped_total %d\n", c.repeatsSkipped.Load())

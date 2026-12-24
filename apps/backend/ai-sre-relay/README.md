@@ -16,6 +16,9 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | Event                                          | What the relay does                                                                            |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `firing`, fingerprint unknown                  | Investigates, upserts a ticket, remembers `fingerprint → issue`                                |
+| `firing`, investigation fails                  | Upserts the ticket with the alert's facts and the reason; no patch, no PR                      |
+| `firing` after a failed investigation          | Investigates again; a further failure adds no ticket and no comment                            |
+| Investigation succeeds after failing           | Comments the analysis on the same ticket                                                       |
 | `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`                       |
 | `firing`, same firing episode, ticket Done     | Forgets the mapping and investigates afresh; the upsert reopens the Done ticket                |
 | `firing` while a close is pending              | Cancels the pending close before investigating                                                 |
@@ -42,6 +45,29 @@ made tickets accumulate before:
   it — landing while the transition itself is in flight — is repaired by
   reopening the ticket rather than left as a Done ticket for a firing alert.
 
+### When the investigation fails
+
+A connection error, timeout, HTTP error or unusable answer still files or
+updates the ticket, under the same labels, dedup, data-loss and close rules.
+The reason comes from a fixed list; the raw error stays in the log. The ticket
+work has its own 60s budget, since the investigation may have used the whole
+per-alert deadline. A ticket is told once that it has no analysis, except that
+a grown data-loss value or a reopen is always written, and a ticket that
+already has an analysis gets no other failure comment.
+
+Discord gets one notice when investigations start failing, then at most one
+summary with a count per 6h, and one when they succeed again. Each further
+ticket is also posted once, because only critical alerts reach a person by
+another route. After a recovery, a new start notice is posted once 30 minutes
+have passed since the last start or summary; earlier failures are only
+counted. Summaries and recovery are
+sent by the next investigation, not by a timer.
+
+If Jira fails too, Discord says once per alert that no ticket exists, and
+`ai_sre_relay_jira_upsert_failures_total` counts it. Nothing is remembered, so
+the next notification retries both. An alert that resolves before then never
+gets a ticket.
+
 ### Why the close is deferred at all
 
 An alert that goes quiet has not necessarily been fixed — a failing job that
@@ -59,6 +85,11 @@ recover from it — a firing alert finds its ticket through the `amfp-` label
 search in the upsert, and a resolve for a fingerprint this process never saw
 does the same lookup before giving up. Neither direction is stranded by a
 restart.
+
+A restart also forgets the failure notices' state, so a still-failing
+investigator is announced again and each failing ticket may get one more
+comment. Investigations queued or running past the 25s shutdown drain are lost
+without a ticket until Alertmanager next notifies.
 
 What a restart does lose is a close already _pending_: the resolve time that
 started the grace window lives only in memory, and Alertmanager sends a
@@ -157,6 +188,8 @@ Prometheus text exposition on `GET /metrics`, unauthenticated.
 | Metric                                      | Read it as                                                                       |
 | ------------------------------------------- | -------------------------------------------------------------------------------- |
 | `ai_sre_relay_investigations_run_total`     | Alerts investigated                                                              |
+| `ai_sre_relay_investigations_total`         | Finished investigations, by `result`: `ok` or `failed`                           |
+| `ai_sre_relay_jira_upsert_failures_total`   | Alerts whose ticket could not be filed or updated                                |
 | `ai_sre_relay_repeats_skipped_total`        | Repeat notifications absorbed by an open ticket                                  |
 | `ai_sre_relay_tickets_auto_closed_total`    | Tickets the relay transitioned to Done after their alert stayed resolved         |
 | `ai_sre_relay_repo_rejections_total`        | Remediations dropped at the repository allowlist                                 |
