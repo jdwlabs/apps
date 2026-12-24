@@ -82,6 +82,51 @@ func TestDatalossValueAndGrowth(t *testing.T) {
 	}
 }
 
+// Alert rules whose summary has no number (or a percentage) carry the loss
+// count in a `value` annotation; a parseable value annotation wins over the
+// summary so growth is still measured against the real count.
+func TestDatalossValuePrefersValueAnnotation(t *testing.T) {
+	p := defaultDatalossPolicy()
+	annotated := func(name, summary, value string) Alert {
+		a := lossAlert(name, "a", "", summary)
+		if value != "" {
+			a.Annotations["value"] = value
+		}
+		return a
+	}
+	cases := []struct {
+		name  string
+		alert Alert
+		want  float64
+		ok    bool
+	}{
+		{"summary has no number, value annotation does", annotated("WorldArchiveShrank", "Minecraft world backup is smaller than its recent typical size", "1048576"), 1048576, true},
+		{"value annotation wins over a percentage in summary", annotated("WorldChunkCountDropped", "Minecraft FWB chunk count dropped 2% below baseline", "14105"), 14105, true},
+		{"value annotation wins over another count", annotated("WorldCorruptionLogged", "Minecraft FWB logged 3 corruption events", "1200"), 1200, true},
+		// Alert templates print a float of 1e6 or more in scientific notation.
+		{"value annotation in scientific notation", annotated("WorldArchiveShrank", "no count here", "1.048576e+06"), 1048576, true},
+		{"unparseable value falls back to summary", annotated("WorldChunksLost", "Minecraft FWB has lost 14105 world chunks", "unknown"), 14105, true},
+		{"missing value falls back to summary", annotated("WorldChunksLost", "Minecraft FWB has lost 1,403 world chunks", ""), 1403, true},
+		{"no number anywhere", annotated("WorldArchiveShrank", "Minecraft world backup is smaller than its recent typical size", "unknown"), 0, false},
+	}
+	for _, tc := range cases {
+		got, ok := p.value(tc.alert)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("%s: value = %v,%v want %v,%v", tc.name, got, ok, tc.want, tc.ok)
+		}
+	}
+	custom := newDatalossPolicy(nil, "description", 0)
+	a := annotated("WorldChunksLost", "has 10 chunks", "50")
+	a.Annotations["description"] = "has 20 chunks"
+	if got, ok := custom.value(a); !ok || got != 50 {
+		t.Errorf("custom annotation: value = %v,%v want 50,true", got, ok)
+	}
+	delete(a.Annotations, "value")
+	if got, ok := custom.value(a); !ok || got != 20 {
+		t.Errorf("custom fallback: value = %v,%v want 20,true", got, ok)
+	}
+}
+
 // A day-by-day replay of the November 2026 world loss: the ticket opens, the
 // evidence window expires and the alert resolves, the loss grows tenfold under
 // the same alert identity, and nothing is ever closed by the relay.
