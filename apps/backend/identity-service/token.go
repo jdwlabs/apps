@@ -37,6 +37,7 @@ var ErrNoSigningKey = errors.New("the minter needs a signing key")
 // services import would hand it to the one that must never have it.
 type minter struct {
 	key          []byte
+	keyID        string
 	method       *jwt.SigningMethodHMAC
 	issuerOrigin string
 	ttl          time.Duration
@@ -48,16 +49,17 @@ func newMinter(secretKeyBase64, issuerOrigin string, ttl time.Duration) (*minter
 	if secretKeyBase64 == "" {
 		return nil, fmt.Errorf("%w: the secret is empty", ErrNoSigningKey)
 	}
-	// The verifier's decoder, not base64's: this service signs the tokens both
-	// services verify, so the key it derives from the shared secret has to be
-	// the key they derive from it.
-	key, err := auth.DecodeSecretKey(secretKeyBase64)
+	keys, err := auth.NewKeySet(secretKeyBase64, "")
 	if err != nil {
-		return nil, fmt.Errorf("%w: not base64: %w", ErrNoSigningKey, err)
+		return nil, fmt.Errorf("%w: %w", ErrNoSigningKey, err)
 	}
-	// Signing with anything but the variant the key derives would mint tokens
-	// both services' verifiers refuse, since they derive it the same way.
-	method, err := auth.SigningMethodForKey(key)
+	return newKeyedMinter(keys, "", issuerOrigin, ttl)
+}
+
+// newKeyedMinter mints with the named key of the set the verifier reads, or
+// with its unkeyed secret when the id is empty.
+func newKeyedMinter(keys *auth.KeySet, signingKeyID, issuerOrigin string, ttl time.Duration) (*minter, error) {
+	key, err := keys.SigningKey(signingKeyID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoSigningKey, err)
 	}
@@ -67,7 +69,7 @@ func newMinter(secretKeyBase64, issuerOrigin string, ttl time.Duration) (*minter
 	if ttl <= 0 {
 		ttl = defaultTokenTTL
 	}
-	return &minter{key: key, method: method, issuerOrigin: issuerOrigin, ttl: ttl}, nil
+	return &minter{key: key.Secret, keyID: key.ID, method: key.Method, issuerOrigin: issuerOrigin, ttl: ttl}, nil
 }
 
 func (m *minter) clock() time.Time {
@@ -112,6 +114,9 @@ func (m *minter) Mint(credential Credential) (string, error) {
 	// golang-jwt adds by default keeps a token minted here byte-identical to a
 	// JVM one, which is what lets either side verify the other's fixtures.
 	token.Header = map[string]any{"alg": m.method.Alg()}
+	if m.keyID != "" {
+		token.Header["kid"] = m.keyID
+	}
 	signed, err := token.SignedString(m.key)
 	if err != nil {
 		return "", fmt.Errorf("sign token: %w", err)
