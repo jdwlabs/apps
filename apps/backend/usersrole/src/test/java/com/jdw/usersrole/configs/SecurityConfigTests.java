@@ -45,7 +45,7 @@ class SecurityConfigTests {
 
     @Test
     void testCorsConfigurationSourceBean() {
-        var corsConfigurationSource = securityConfig.corsConfigurationSource();
+        var corsConfigurationSource = securityConfig.corsConfigurationSource(List.of("https://*.jdwlabs.com"));
         assertNotNull(corsConfigurationSource);
         assertInstanceOf(CorsConfigurationSource.class, corsConfigurationSource);
 
@@ -54,9 +54,26 @@ class SecurityConfigTests {
         assertNotNull(corsConfiguration.getAllowedOriginPatterns());
         assertNotNull(corsConfiguration.getAllowedMethods());
         assertNotNull(corsConfiguration.getAllowedHeaders());
-        assertTrue(corsConfiguration.getAllowedOriginPatterns().contains("http://*:[*]"));
+        assertTrue(corsConfiguration.getAllowedOriginPatterns().contains("https://*.jdwlabs.com"));
         assertTrue(corsConfiguration.getAllowedMethods().containsAll(List.of("GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS")));
         assertTrue(corsConfiguration.getAllowedHeaders().containsAll(List.of("Authorization", "Content-Type")));
+    }
+
+    @Test
+    void configuredLocalhostPatternsMatchOnlyLocalhost() {
+        var configuration = securityConfig.corsConfigurationSource(List.of(
+                        "https://*.jdwlabs.com", "http://localhost:[*]", "https://localhost:[*]"))
+                .getCorsConfiguration(new MockHttpServletRequest());
+        assertNotNull(configuration);
+
+        for (String origin : List.of("https://authui.non.jdwlabs.com", "http://localhost",
+                "http://localhost:4200", "https://localhost:8443")) {
+            assertEquals(origin, configuration.checkOrigin(origin));
+        }
+        for (String origin : List.of("http://authui.non.jdwlabs.com", "http://localhost.evil.com",
+                "http://evil-localhost:4200", "http://localhost:4200.evil.com", "http://127.0.0.1:4200")) {
+            assertNull(configuration.checkOrigin(origin), origin);
+        }
     }
 
     @Test

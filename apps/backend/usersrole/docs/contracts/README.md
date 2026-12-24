@@ -114,7 +114,7 @@ because the bean applies to every path (`"/**"`):
 
 | Setting                 | Value                                                                                                                                           |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Allowed origin patterns | `http://*:[*]`, `https://*:[*]`                                                                                                                 |
+| Allowed origin patterns | `https://*.jdwlabs.com` unless `UR_CORS_ALLOWED_ORIGIN_PATTERNS` overrides it                                                                   |
 | Allowed methods         | `GET`, `POST`, `PUT`, `DELETE`, `HEAD`, `PATCH`, `OPTIONS`                                                                                      |
 | Allowed headers         | `Authorization`, `Content-Type`                                                                                                                 |
 | Allow credentials       | Not set — no `Access-Control-Allow-Credentials` header is sent                                                                                  |

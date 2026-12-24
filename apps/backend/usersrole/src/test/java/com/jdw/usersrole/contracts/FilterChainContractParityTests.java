@@ -190,10 +190,47 @@ class FilterChainContractParityTests {
 
     @Test
     void aPreflightToAnAuthenticatedPathAnswers200WithNoToken() {
-        RawResponse response = preflight(AN_ADMIN_ONLY_GET);
+        RawResponse response = preflight(AN_ADMIN_ONLY_GET, "https://parity-test.jdwlabs.com");
 
         assertEquals(HttpStatus.OK.value(), response.status().value(),
                 "a preflight to an authenticated path did not bypass the JWT filter");
+    }
+
+    @Test
+    void theShippedCorsDefaultAllowsOnlyProductionOrigins() {
+        List<String> mismatches = new ArrayList<>();
+
+        for (String origin : List.of(
+                "https://container.prd.jdwlabs.com",
+                "https://authui.non.jdwlabs.com",
+                "https://usersui.jdwlabs.com")) {
+            String granted = preflight(AN_ADMIN_ONLY_GET, origin).headers().getAccessControlAllowOrigin();
+            if (!origin.equals(granted)) {
+                mismatches.add(origin + " was refused");
+            }
+        }
+        for (String origin : List.of(
+                "https://example.com",
+                "https://jdwlabs.com",
+                "https://evil-jdwlabs.com",
+                "https://jdwlabs.com.evil.com",
+                "https://authui.jdwlabs.com.evil.com",
+                "https://authui.jdwlabsxcom",
+                "http://authui.prd.jdwlabs.com",
+                "https://authui.prd.jdwlabs.com:8443",
+                "https://AUTHUI.PRD.JDWLABS.COM",
+                "HTTPS://authui.prd.jdwlabs.com",
+                "http://localhost:4200",
+                "https://localhost",
+                "null")) {
+            RawResponse response = preflight(AN_ADMIN_ONLY_GET, origin);
+            if (response.status().value() != HttpStatus.FORBIDDEN.value()
+                    || response.headers().getAccessControlAllowOrigin() != null) {
+                mismatches.add(origin + " was allowed");
+            }
+        }
+
+        assertEquals(List.of(), mismatches);
     }
 
     /**
@@ -313,11 +350,11 @@ class FilterChainContractParityTests {
      * preflight, and this is the case the contract says never reaches the JWT
      * filter at all.
      */
-    private RawResponse preflight(String path) {
+    private RawResponse preflight(String path, String origin) {
         RestClient.RequestHeadersSpec<?> request = RestClient.create()
                 .method(HttpMethod.OPTIONS)
                 .uri("http://localhost:" + port + path)
-                .header(HttpHeaders.ORIGIN, "https://parity-test.invalid")
+                .header(HttpHeaders.ORIGIN, origin)
                 .header("Access-Control-Request-Method", "GET");
         return request.exchange((sent, response) -> new RawResponse(
                 response.getStatusCode(), response.getHeaders(), response.getBody().readAllBytes()), true);

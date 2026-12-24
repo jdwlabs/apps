@@ -1,4 +1,8 @@
 app:
+  cors:
+    # Production-only unless an environment says otherwise, so a missing
+    # variable can never open a deployment to localhost.
+    allowed-origin-patterns: ${UR_CORS_ALLOWED_ORIGIN_PATTERNS:https://*.jdwlabs.com}
   jwt:
     secret-key: ${UR_JWT_SECRET_KEY:default-secret-key}
     expiration-time-ms: ${UR_JWT_EXPIRATION_TIME_MS:7200000}
