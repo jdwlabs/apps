@@ -86,6 +86,17 @@ Builds a single-platform (host) Docker image for development purposes.
 
 ---
 
+## 🌐 CORS
+
+Only `https://*.jdwlabs.com` origins are allowed by default. To call the service
+from a frontend on localhost, set:
+
+```shell
+SD_CORS_ALLOWED_ORIGIN_PATTERNS='https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
+```
+
+---
+
 ## 🗃️ Service Configuration
 
 The service configuration is stored in `config.json` and can be customized to include remote configurations and micro

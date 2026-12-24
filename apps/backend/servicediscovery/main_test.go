@@ -219,3 +219,79 @@ func TestServerRoutes(t *testing.T) {
 		t.Errorf("server initialized with wrong port: got %v want %v", server.Addr, ":9090")
 	}
 }
+
+// preflightAllows reports whether a browser on origin would be let through.
+func preflightAllows(t *testing.T, handler http.Handler, origin string) bool {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodOptions, "/api/micro-frontends", nil)
+	request.Header.Set("Origin", origin)
+	request.Header.Set("Access-Control-Request-Method", http.MethodGet)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	granted := response.Header().Get("Access-Control-Allow-Origin")
+	if granted == "" && response.Code != http.StatusForbidden {
+		t.Errorf("%s: status = %d without a grant, want 403", origin, response.Code)
+	}
+	return granted != ""
+}
+
+func TestTheDefaultCorsOriginsAreProductionOnly(t *testing.T) {
+	handler := initServer(mockEnvGetter{envs: map[string]string{}}).Handler
+
+	for _, origin := range []string{
+		"https://container.prd.jdwlabs.com",
+		"https://authui.non.jdwlabs.com",
+		"https://usersui.jdwlabs.com",
+	} {
+		if !preflightAllows(t, handler, origin) {
+			t.Errorf("%s was refused", origin)
+		}
+	}
+	for _, origin := range []string{
+		"https://example.com",
+		"https://jdwlabs.com",
+		"https://evil-jdwlabs.com",
+		"https://jdwlabs.com.evil.com",
+		"https://authui.jdwlabs.com.evil.com",
+		"https://authui.jdwlabsxcom",
+		"http://authui.prd.jdwlabs.com",
+		"https://authui.prd.jdwlabs.com:8443",
+		"https://AUTHUI.PRD.JDWLABS.COM",
+		"HTTPS://authui.prd.jdwlabs.com",
+		"http://localhost:4200",
+		"https://localhost",
+		"null",
+	} {
+		if preflightAllows(t, handler, origin) {
+			t.Errorf("%s was allowed", origin)
+		}
+	}
+}
+
+func TestLocalhostIsAllowedOnlyWhenConfigured(t *testing.T) {
+	handler := initServer(mockEnvGetter{envs: map[string]string{
+		"SD_CORS_ALLOWED_ORIGIN_PATTERNS": "https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]",
+	}}).Handler
+
+	for _, origin := range []string{
+		"https://authui.non.jdwlabs.com",
+		"http://localhost",
+		"http://localhost:4200",
+		"https://localhost:8443",
+	} {
+		if !preflightAllows(t, handler, origin) {
+			t.Errorf("%s was refused", origin)
+		}
+	}
+	for _, origin := range []string{
+		"http://authui.non.jdwlabs.com",
+		"http://localhost.evil.com",
+		"http://evil-localhost:4200",
+		"http://localhost:4200.evil.com",
+		"http://127.0.0.1:4200",
+	} {
+		if preflightAllows(t, handler, origin) {
+			t.Errorf("%s was allowed", origin)
+		}
+	}
+}
