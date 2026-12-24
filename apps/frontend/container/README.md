@@ -89,7 +89,7 @@ nx run container:serve-container
 
 ## 🌐 Module Federation
 
-This application acts as the **host** in the JDW Platform’s module federation setup. Remote micro frontends are registered at runtime from the `servicediscovery` remote map, with `src/module-federation.manifest.json` as the fallback, so the shell can load and integrate remote applications (such as AuthUI, UsersUI, and RolesUI) without rebuilding. Registration and loading live in `libs/frontend/container/util` (`remote-federation.ts`); the webpack federation config for all four apps is built by `tools/module-federation`.
+This application acts as the **host** in the JDW Platform’s module federation setup. Remote micro frontends are defined at runtime from the `servicediscovery` remote map, with `src/module-federation.manifest.json` as the fallback, so the shell can load and integrate remote applications (such as AuthUI, UsersUI, and RolesUI) without rebuilding. Each remote is registered only when it is first opened, so one built against another Angular version fails on its own route instead of blanking the shell. Registration and loading live in `libs/frontend/container/util` (`remote-federation.ts`); the webpack federation config for all four apps is built by `tools/module-federation`.
 
 ---
 
