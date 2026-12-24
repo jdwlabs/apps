@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ThemeService } from '@jdw/frontend-shared-util';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ThemeDialogComponent } from './theme-dialog.component';
@@ -11,7 +10,7 @@ describe('ThemeDialogComponent', () => {
   beforeEach(async () => {
     localStorage.clear();
     await TestBed.configureTestingModule({
-      imports: [ThemeDialogComponent, NoopAnimationsModule],
+      imports: [ThemeDialogComponent],
     }).compileComponents();
     fixture = TestBed.createComponent(ThemeDialogComponent);
     service = TestBed.inject(ThemeService);

@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NavigationLayoutComponent } from './navigation-layout.component';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 describe('NavigationLayoutComponent', () => {
   let component: NavigationLayoutComponent;
@@ -8,7 +7,7 @@ describe('NavigationLayoutComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [NavigationLayoutComponent, NoopAnimationsModule],
+      imports: [NavigationLayoutComponent],
     }).compileComponents();
 
     fixture = TestBed.createComponent(NavigationLayoutComponent);

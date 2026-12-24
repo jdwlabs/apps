@@ -6,7 +6,6 @@ import { UsersService } from '@jdw/frontend-shared-data-access';
 import { RolesService } from '@jdw/frontend-shared-data-access';
 import { ActivatedRoute } from '@angular/router';
 import { Observable, of } from 'rxjs';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { ENVIRONMENT, Role } from '@jdw/frontend-shared-util';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
@@ -109,7 +108,7 @@ describe('UserComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [UserComponent, NoopAnimationsModule],
+      imports: [UserComponent],
       providers: [
         FormBuilder,
         { provide: UsersService, useValue: mockUsersService },

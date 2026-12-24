@@ -1,5 +1,4 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Profile, User } from '@jdw/frontend-shared-util';
 import { AccountMenuComponent } from './account-menu.component';
 import { accountViewOf, SIGNED_OUT_VIEW } from './account-view';
@@ -57,7 +56,6 @@ describe('AccountMenuComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AccountMenuComponent],
-      providers: [provideNoopAnimations()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(AccountMenuComponent);
