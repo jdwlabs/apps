@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 
 	"libs/backend/shared/auth/authtest"
 	"libs/backend/shared/servicehttp"
@@ -213,6 +214,28 @@ func TestSigningInWithTheWrongPasswordAndWithAnUnknownAddressAnswerAlike(t *test
 			assertUnauthorizedShape(t, response)
 		})
 	}
+}
+
+func TestTheSeededSystemAccountRefusesSignIn(t *testing.T) {
+	service := newLiveService(t)
+	const email = "system@jdwlabs.com"
+
+	credential, err := service.store.CredentialByEmailAddress(t.Context(), email)
+	if err != nil {
+		t.Fatalf("CredentialByEmailAddress: %v", err)
+	}
+	// Asserted on the stored value because no list of refused passwords could
+	// show that the seed holds no usable one.
+	if _, err := bcrypt.Cost([]byte(credential.PasswordHash)); err == nil {
+		t.Error("the seed holds a bcrypt hash, so some password signs in as the system account")
+	}
+
+	response := service.postJSON(t, "/auth/authenticate", "", credentialsBody(email))
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d (body %q)", response.Code, http.StatusUnauthorized, response.Body.String())
+	}
+	assertUnauthorizedShape(t, response)
 }
 
 func TestASignInBodyThatFailsTheFormatRulesIsRefusedBeforeTheCredentialsAreRead(t *testing.T) {

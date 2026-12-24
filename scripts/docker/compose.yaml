@@ -23,6 +23,8 @@ services:
     image: jdwlabs/authdb:latest
     ports:
       - '5432:5432'
+    environment:
+      - AUTHDB_SYSTEM_PASSWORD=${AUTHDB_SYSTEM_PASSWORD:-}
     volumes:
       # Postgres 18+ images store data in a per-major-version subdirectory and
       # refuse to start if anything is mounted at the old /var/lib/postgresql/data
