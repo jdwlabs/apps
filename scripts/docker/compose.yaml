@@ -42,6 +42,7 @@ services:
       - UR_PG_DATASOURCE_URL=jdbc:postgresql://jdw-authdb:5432/jdw
       - UR_PG_USERNAME=default_user
       - UR_PG_PASSWORD=default_password
+      - 'UR_CORS_ALLOWED_ORIGIN_PATTERNS=https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
 
   jdw-servicediscovery:
     image: jdwlabs/servicediscovery:latest
@@ -50,6 +51,7 @@ services:
     restart: unless-stopped
     environment:
       - SD_PORT=9000
+      - 'SD_CORS_ALLOWED_ORIGIN_PATTERNS=https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
     configs:
       - source: service-discovery-config
         target: /app/config.json
