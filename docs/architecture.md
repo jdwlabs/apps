@@ -36,7 +36,7 @@ Run `pnpm exec nx graph` to visualise the live project dependency graph.
 
 ## Helm Charts
 
-Each deployable app has a Helm chart in `charts/<app-name>/`. Chart versions (`appVersion`) are bumped automatically by the `update-app` Nx target on release.
+Each deployable app has a Helm chart in `charts/<app-name>/`. Chart versions (`appVersion`) are bumped automatically on release by the shared `bump-app-version` action from `jdwlabs/.github`, for projects tagged `delivery:chart`.
 
 ## CI/CD Flow
 

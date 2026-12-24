@@ -61,5 +61,6 @@ Docker Hub description push).
 Actions UI ("Re-run failed jobs"). `deliver` reads `needs.release.outputs.sha`
 and `matrix` from the already-completed `release` job's outputs, so it
 re-runs against the same released commit and project set without re-triggering
-`nx release`. Verified safe to re-run: `build-image`, `update-app`, and
-`update-description` targets are all safe to repeat against the same version.
+`nx release`. Verified safe to re-run: the `build-image` and
+`update-description` targets and the `bump-app-version` chart bump are all safe
+to repeat against the same version.
