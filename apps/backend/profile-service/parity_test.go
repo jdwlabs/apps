@@ -35,8 +35,8 @@ const (
 // outcome. Storage behaviour is covered against a real Postgres in the
 // integration suites.
 func springShapedCORS() servicehttp.CORS {
-	// The three lists SecurityConfig's CorsConfigurationSource registers for
-	// "/**", transcribed verbatim.
+	// SecurityConfig's methods and headers. The origins are deliberately open
+	// so that the parity cases are not also a test of the origin policy.
 	return servicehttp.CORS{
 		AllowedOriginPatterns: []string{"http://*:[*]", "https://*:[*]"},
 		AllowedMethods:        []string{"GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS"},

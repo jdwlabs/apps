@@ -51,7 +51,7 @@ The service needs a reachable Postgres carrying the `auth` schema — the
 | `PS_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset      | `true` accepts a token from any issuer       |
 | `PS_DB_MAX_CONNECTIONS`                | `5`        | Connection pool ceiling                      |
 | `PS_DB_MIN_CONNECTIONS`                | `2`        | Connection pool floor                        |
-| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | any origin | Comma-separated allowed-origin patterns      |
+| `PS_CORS_ALLOWED_ORIGIN_PATTERNS`      | jdwlabs    | Default is `https://*.jdwlabs.com` only      |
 | `PS_CORS_ALLOWED_METHODS`              | seven      | Comma-separated preflight methods            |
 | `PS_CORS_ALLOWED_HEADERS`              | two        | Comma-separated preflight headers            |
 | `PS_SHUTDOWN_TIMEOUT_SECONDS`          | `10`       | Drain window on `SIGTERM`                    |
