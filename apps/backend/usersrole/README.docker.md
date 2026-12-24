@@ -39,6 +39,9 @@ Standard Spring Boot externalized config. Common overrides:
 | `SPRING_DATASOURCE_USERNAME` | database user                  |
 | `SPRING_DATASOURCE_PASSWORD` | database password              |
 
+`UR_CORS_ALLOWED_ORIGIN_PATTERNS` takes comma-separated allowed origins and
+defaults to `https://*.jdwlabs.com` only.
+
 ## Tags
 
 | Tag         | Meaning                        |

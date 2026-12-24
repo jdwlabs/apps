@@ -59,6 +59,13 @@ UR_PG_USERNAME=<POSTGRES USERNAME>
 UR_PG_PASSWORD=<POSTGRES PASSWORD>
 ```
 
+Only `https://*.jdwlabs.com` origins are allowed by default. To call the service
+from a frontend on localhost, set:
+
+```shell
+UR_CORS_ALLOWED_ORIGIN_PATTERNS='https://*.jdwlabs.com,http://localhost:[*],https://localhost:[*]'
+```
+
 ---
 
 ## 🚀 Running the Application
