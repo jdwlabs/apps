@@ -6,10 +6,7 @@ import {
 } from '@angular/core';
 
 import { ProfilesService } from '@jdw/frontend-usersui-data-access';
-import {
-  dateFilterComparator,
-  dateSortComparator,
-} from '@jdw/frontend-usersui-util';
+import { dateFilterComparator, dateSortComparator } from '../util/date.util';
 import { ColDef, GridOptions } from 'ag-grid-community';
 import { jdwGridTheme } from '@jdw/frontend-shared-ui';
 import { AgGridAngular } from 'ag-grid-angular';

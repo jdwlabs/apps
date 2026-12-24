@@ -139,8 +139,7 @@ The monorepo organizes libraries by type to encourage reuse and maintainability:
 
 - **Feature Libraries**: Provide UI components and feature-specific logic (e.g., `frontend-usersui-feature-core`).
 - **Data-Access Libraries**: Encapsulate API communication and business logic (e.g., `frontend-usersui-data-access`).
-- **Util Libraries**: Offer shared TypeScript utilities, helper functions, and models (e.g., `frontend-usersui-util`,
-  `frontend-shared-util`).
+- **Util Libraries**: Offer shared TypeScript utilities, helper functions, and models (e.g., `frontend-shared-util`).
 - **UI Libraries**: Supply reusable UI components and theming (e.g., `frontend-shared-ui`).
 
 ## ✨ Additional Resources

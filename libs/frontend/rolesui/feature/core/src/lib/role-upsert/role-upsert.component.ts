@@ -15,7 +15,7 @@ import { MatFormField, MatInput } from '@angular/material/input';
 import {
   DESCRIPTION_REQUIRED_VALIDATION_MESSAGE,
   NAME_REQUIRED_VALIDATION_MESSAGE,
-} from '@jdw/frontend-rolesui-util';
+} from '../util/validator.constant';
 import { MatButton } from '@angular/material/button';
 import { MatError, MatLabel } from '@angular/material/form-field';
 import { ActivatedRoute, Router } from '@angular/router';

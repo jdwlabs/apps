@@ -27,7 +27,7 @@ import {
   ProfilesService,
 } from '@jdw/frontend-usersui-data-access';
 import { MomentDateAdapter } from '@angular/material-moment-adapter';
-import { dateFormats } from '@jdw/frontend-usersui-util';
+import { dateFormats } from '../util/date.util';
 
 @Component({
   selector: 'lib-profile',
