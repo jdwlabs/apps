@@ -1,4 +1,5 @@
 {
   "authui": "http://localhost:4201",
-  "usersui": "http://localhost:4202"
+  "usersui": "http://localhost:4202",
+  "rolesui": "http://localhost:4203"
 }
