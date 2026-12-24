@@ -79,12 +79,12 @@ none. Two tests cover that half.
 each mapping's path and HTTP method, and asserts that every operation's
 `x-authorization.preAuthorize` is exactly the `@PreAuthorize` predicate the
 handler applies. An operation that carries no predicate must say so with an
-explicit `preAuthorize: null`, and a missing key fails — otherwise the six
+explicit `preAuthorize: null`, and a missing key fails — otherwise the five
 operations without one would be asserted vacuously. It also fails if a controller
 maps something no contract freezes, if a contract freezes something no controller
 maps, or if the mapping count moves off 33. No booted application needed.
 
-`FilterChainContractParityTests` covers what the annotations cannot say. The six
+`FilterChainContractParityTests` covers what the annotations cannot say. The five
 operations with no predicate are separated into PUBLIC and AUTHENTICATED by
 `SecurityConfig`'s `.requestMatchers("/auth/**", "/actuator/**", "/openapi/**")
 .permitAll()`, and nothing else in the build reads that matcher list — flipping

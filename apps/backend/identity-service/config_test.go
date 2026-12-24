@@ -357,3 +357,19 @@ func TestLocalhostIsAllowedOnlyWhenConfigured(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicSignUpOpensOnlyOnAnExplicitTrue(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, "yes": false, "true": true} {
+		t.Run("value "+value, func(t *testing.T) {
+			minimalEnvironment(t)
+			t.Setenv("ID_PUBLIC_SIGN_UP_ENABLED", value)
+			config, err := configFromEnvironment()
+			if err != nil {
+				t.Fatalf("configFromEnvironment: %v", err)
+			}
+			if config.PublicSignUpEnabled != want {
+				t.Errorf("PublicSignUpEnabled = %t, want %t", config.PublicSignUpEnabled, want)
+			}
+		})
+	}
+}

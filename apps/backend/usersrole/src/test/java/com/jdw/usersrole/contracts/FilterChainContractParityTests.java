@@ -39,9 +39,9 @@ import static org.mockito.Mockito.when;
  * Asserts the half of the authorization contract that lives in the filter chain
  * rather than in an annotation.
  *
- * Six operations carry no `@PreAuthorize`, so `AuthorizationContractParityTests`
+ * Five operations carry no `@PreAuthorize`, so `AuthorizationContractParityTests`
  * can only confirm that they carry none. What separates the two the contract
- * calls PUBLIC from the four it calls AUTHENTICATED is
+ * calls PUBLIC from the three it calls AUTHENTICATED is
  * `SecurityConfig`'s `.requestMatchers("/auth/**", "/actuator/**", "/openapi/**")
  * .permitAll()`, and nothing else in the build reads that matcher list. Flipping
  * it would leave every other check in this repository green while turning the
@@ -75,7 +75,11 @@ import static org.mockito.Mockito.when;
         // A minted-token test needs a signing key that decodes; the value mirrors
         // JwtGoParityTests.PARITY_SECRET, a checked-in test fixture, not a
         // credential.
-        properties = "app.jwt.secret-key=bXl0dGVzdHNlY3JldGtleWZvcmpzb253d2VidG9rZW4xMjM0NTY3ODkwIC1uCg==")
+        // Sign-up is opened so the registration reaches the store and its failure
+        // shape can be measured; PublicSignUpDefaultTests covers the closed default.
+        properties = {
+                "app.jwt.secret-key=bXl0dGVzdHNlY3JldGtleWZvcmpzb253d2VidG9rZW4xMjM0NTY3ODkwIC1uCg==",
+                "app.public-sign-up.enabled=true"})
 class FilterChainContractParityTests {
     private static final Path CONTRACTS = Path.of("docs", "contracts");
     private static final List<String> CONTRACT_FILES =

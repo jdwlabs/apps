@@ -3,6 +3,10 @@ app:
     # Production-only unless an environment says otherwise, so a missing
     # variable can never open a deployment to localhost.
     allowed-origin-patterns: ${UR_CORS_ALLOWED_ORIGIN_PATTERNS:https://*.jdwlabs.com}
+  public-sign-up:
+    # Closed unless an environment opens it, so a missing variable can never let
+    # strangers register.
+    enabled: ${UR_PUBLIC_SIGN_UP_ENABLED:false}
   jwt:
     secret-key: ${UR_JWT_SECRET_KEY:default-secret-key}
     expiration-time-ms: ${UR_JWT_EXPIRATION_TIME_MS:7200000}

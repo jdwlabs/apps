@@ -34,6 +34,7 @@ const (
 	envCORSOriginPatterns    = "ID_CORS_ALLOWED_ORIGIN_PATTERNS"
 	envCORSAllowedMethods    = "ID_CORS_ALLOWED_METHODS"
 	envCORSAllowedHeaders    = "ID_CORS_ALLOWED_HEADERS"
+	envPublicSignUp          = "ID_PUBLIC_SIGN_UP_ENABLED"
 	envAppVersion            = "APP_VERSION"
 	envShutdownTimeoutSecond = "ID_SHUTDOWN_TIMEOUT_SECONDS"
 )
@@ -80,7 +81,10 @@ type Config struct {
 
 	CORS                   servicehttp.CORS
 	ShutdownTimeoutSeconds int
-	Version                string
+	// PublicSignUpEnabled opens POST /auth/user. Anything but "true" leaves it
+	// closed, so a missing or mistyped value can never let strangers register.
+	PublicSignUpEnabled bool
+	Version             string
 }
 
 func configFromEnvironment() (Config, error) {
@@ -112,6 +116,7 @@ func configFromEnvironment() (Config, error) {
 			AllowedHeaders:        envList(envCORSAllowedHeaders, defaultCORSHeaders),
 		},
 		ShutdownTimeoutSeconds: envInt(envShutdownTimeoutSecond, defaultShutdownTimeoutS),
+		PublicSignUpEnabled:    util.GetEnvOrDefault(envPublicSignUp, "") == "true",
 		Version:                util.GetEnvOrDefault(envAppVersion, ""),
 	}
 

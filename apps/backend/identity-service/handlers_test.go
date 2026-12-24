@@ -180,3 +180,42 @@ func TestAnUpdateToAMissingUserRefusesBeforeItEncodes(t *testing.T) {
 			"the encode is running before the lookup", shortest)
 	}
 }
+
+// untouchableStore fails the test on any read or write a refused sign-up makes.
+type untouchableStore struct {
+	stubStore
+	t *testing.T
+}
+
+func (s untouchableStore) UserExists(context.Context, string) (bool, error) {
+	s.t.Error("a refused sign-up looked the address up")
+	return false, nil
+}
+
+func (s untouchableStore) CreateUser(context.Context, string, string, int64) (User, error) {
+	s.t.Error("a refused sign-up created an account")
+	return User{}, nil
+}
+
+func TestPublicSignUpIsClosedUnlessItIsOpened(t *testing.T) {
+	server, err := NewServer(ServerConfig{
+		Store: untouchableStore{t: t}, Verifier: parityVerifier(t),
+		Minter: parityMinter(t), CORS: springShapedCORS(),
+	})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/auth/user",
+		strings.NewReader(`{"emailAddress":"stranger@jdw.com","password":"`+fixturePassword+`"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+
+	server.Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	if response.Body.Len() != 0 {
+		t.Errorf("body = %q, want none", response.Body.String())
+	}
+}

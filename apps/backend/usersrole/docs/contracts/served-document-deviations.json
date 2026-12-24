@@ -27,7 +27,7 @@
       "errorStatuses": ["400", "401"]
     },
     "POST /auth/user": {
-      "errorStatuses": ["400", "401", "409"],
+      "errorStatuses": ["400", "401", "403", "409"],
       "successStatus": {
         "served": "200",
         "frozen": "201"
@@ -38,7 +38,7 @@
       "errorStatuses": ["400", "401", "403"]
     },
     "POST /api/users": {
-      "errorStatuses": ["400", "401", "409"],
+      "errorStatuses": ["400", "401", "403", "409"],
       "successStatus": {
         "served": "200",
         "frozen": "201"

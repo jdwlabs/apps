@@ -42,6 +42,10 @@ Standard Spring Boot externalized config. Common overrides:
 `UR_CORS_ALLOWED_ORIGIN_PATTERNS` takes comma-separated allowed origins and
 defaults to `https://*.jdwlabs.com` only.
 
+Public sign-up (`POST /auth/user`) answers 403 unless
+`UR_PUBLIC_SIGN_UP_ENABLED=true`. Admins create accounts through
+`POST /api/users`.
+
 ## Tags
 
 | Tag         | Meaning                        |

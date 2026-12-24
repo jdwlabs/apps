@@ -14,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -39,7 +38,6 @@ class AuthControllerLoggingTests {
     private AuthService authService;
     @Mock
     private UserService userService;
-    @InjectMocks
     private AuthController authController;
 
     private Logger controllerLogger;
@@ -48,6 +46,7 @@ class AuthControllerLoggingTests {
 
     @BeforeEach
     void captureTraceLogsAtControllerLevel() {
+        authController = new AuthController(authService, userService, "true");
         controllerLogger = (Logger) LoggerFactory.getLogger(AuthController.class);
         originalLevel = controllerLogger.getLevel();
         controllerLogger.setLevel(Level.TRACE);

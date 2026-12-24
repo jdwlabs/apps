@@ -49,7 +49,7 @@ class UserResponseSerializationTests {
     @Test
     void registrationResponse_shouldNotContainPasswordHash() throws Exception {
         when(userService.createUser(any())).thenReturn(userWithProfile());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, userService)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, userService, "true")).build();
 
         String body = mockMvc.perform(post("/auth/user")
                         .contentType(MediaType.APPLICATION_JSON)

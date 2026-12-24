@@ -5,10 +5,12 @@ import com.jdw.usersrole.dtos.UserRequestDTO;
 import com.jdw.usersrole.models.User;
 import com.jdw.usersrole.services.AuthService;
 import com.jdw.usersrole.services.UserService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -17,7 +19,9 @@ import org.springframework.http.ResponseEntity;
 import java.sql.Timestamp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,8 +32,12 @@ class AuthControllerTests {
     private AuthService authService;
     @Mock
     private UserService userService;
-    @InjectMocks
     private AuthController authController;
+
+    @BeforeEach
+    void setUp() {
+        authController = new AuthController(authService, userService, "true");
+    }
 
     @Test
     void authenticate_shouldReturnToken() {
@@ -53,6 +61,19 @@ class AuthControllerTests {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals(mockUser, response.getBody());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "false", "TRUE", "yes", "1", "ture"})
+    void createUser_shouldRefuseAndTouchNothingUnlessTheSettingIsExactlyTrue(String setting) {
+        UserRequestDTO userRequestDTO = new UserRequestDTO("user@jdw.com", "P@ssw0rd!");
+        AuthController closed = new AuthController(authService, userService, setting);
+
+        ResponseEntity<User> response = closed.createUser(userRequestDTO);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertNull(response.getBody());
+        verifyNoInteractions(userService);
     }
 
     private User buildMockUser() {

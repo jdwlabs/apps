@@ -77,7 +77,7 @@ class AuthorizationContractParityTests {
             }
             if (!block.containsKey("preAuthorize")) {
                 // Without this, `preAuthorize: null` and a deleted key are the same
-                // value, and the six operations that carry no predicate would be
+                // value, and the five operations that carry no predicate would be
                 // asserted vacuously.
                 mismatches.add(mapping.key() + " has an x-authorization block with no preAuthorize key");
                 continue;

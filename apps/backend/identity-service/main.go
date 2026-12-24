@@ -57,11 +57,12 @@ func run() error {
 	defer pool.Close()
 
 	server, err := NewServer(ServerConfig{
-		Store:    NewPostgresStore(pool),
-		Verifier: verifier,
-		Minter:   tokens,
-		CORS:     config.CORS,
-		Version:  config.Version,
+		Store:               NewPostgresStore(pool),
+		Verifier:            verifier,
+		Minter:              tokens,
+		CORS:                config.CORS,
+		Version:             config.Version,
+		PublicSignUpEnabled: config.PublicSignUpEnabled,
 	})
 	if err != nil {
 		return err
