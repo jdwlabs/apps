@@ -178,7 +178,7 @@ overrides:
   ip-address@<10.3.1: ^10.3.1
   js-yaml@3: ^5.0.0
   js-yaml@4: ^5.0.0
-  '@redocly/openapi-core>js-yaml': ^4.3.2
+  '@redocly/openapi-core>js-yaml': ^5.0.0
   launch-editor@<2.14.1: ^2.14.1
   lodash@<4.18.0: ^4.18.1
   piscina@<5.2.0: ^5.2.0
@@ -6079,10 +6079,6 @@ packages:
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
-
-  js-yaml@4.3.3:
-    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
-    hasBin: true
 
   js-yaml@5.6.1:
     resolution: {integrity: sha512-4JvNA7WykflevZVCbqF7eXF6rlAf6MJnjaHtglP4ZL5IILblKtqDvlrQPoGZ9UayRXn+C8SRMCMj7YV7YJlPrw==}
@@ -12173,7 +12169,7 @@ snapshots:
       colorette: 1.4.0
       https-proxy-agent: 7.0.6(supports-color@10.2.2)
       js-levenshtein: 1.1.6
-      js-yaml: 4.3.3
+      js-yaml: 5.6.1
       minimatch: 5.1.9
       pluralize: 8.0.0
       yaml-ast-parser: 0.0.43
@@ -14740,10 +14736,6 @@ snapshots:
   js-tokens@10.0.3: {}
 
   js-tokens@4.0.0: {}
-
-  js-yaml@4.3.3:
-    dependencies:
-      argparse: 2.0.1
 
   js-yaml@5.6.1:
     dependencies:
