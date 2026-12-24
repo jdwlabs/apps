@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/rs/cors"
+	"libs/backend/shared/servicehttp"
 	"libs/backend/shared/util"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -105,7 +106,24 @@ func initServer(envGetter envGetter) *http.Server {
 
 	return &http.Server{
 		Addr:    ":" + port,
-		Handler: traced(util.Logging(cors.Default().Handler(router))),
+		Handler: traced(util.Logging(corsPolicy(envGetter).Handler(router))),
+	}
+}
+
+// corsPolicy defaults to the production origins so that a deployment which sets
+// nothing is never open to localhost or third-party pages.
+func corsPolicy(envGetter envGetter) servicehttp.CORS {
+	patterns := envGetter.getEnvOrDefault("SD_CORS_ALLOWED_ORIGIN_PATTERNS", "https://*.jdwlabs.com")
+	var origins []string
+	for _, pattern := range strings.Split(patterns, ",") {
+		if trimmed := strings.TrimSpace(pattern); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+	return servicehttp.CORS{
+		AllowedOriginPatterns: origins,
+		AllowedMethods:        []string{http.MethodGet, http.MethodHead, http.MethodPost},
+		AllowedHeaders:        []string{"Accept", "Content-Type", "X-Requested-With"},
 	}
 }
 

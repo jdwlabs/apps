@@ -37,9 +37,10 @@ curl http://localhost:9000/health
 
 ## Environment variables
 
-| Name      | Default | Purpose          |
-| --------- | ------- | ---------------- |
-| `SD_PORT` | `9000`  | HTTP listen port |
+| Name                              | Default                 | Purpose                         |
+| --------------------------------- | ----------------------- | ------------------------------- |
+| `SD_PORT`                         | `9000`                  | HTTP listen port                |
+| `SD_CORS_ALLOWED_ORIGIN_PATTERNS` | `https://*.jdwlabs.com` | Comma-separated allowed origins |
 
 ## Tags
 
