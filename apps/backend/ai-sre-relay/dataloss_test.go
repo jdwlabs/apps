@@ -221,6 +221,75 @@ func TestDatalossNovemberTimeline(t *testing.T) {
 	}
 }
 
+// A skipped repeat of the collapsed group representative must not overwrite
+// a sibling's recorded value: the repeat notification carries the sibling's
+// current count, and treating it as the new baseline would hide growth that
+// was never investigated.
+func TestSkippedRepeatDoesNotResetSiblingValueBaseline(t *testing.T) {
+	clk := &fakeClock{}
+	j := &fakeJira{key: "OPS-388"}
+	h := &countingHolmes{}
+	p := NewPipeline(h, fakePatcher{}, j, &fakeGH{}, &fakeDiscord{}, silentLogger(),
+		withCloseGrace(6*time.Hour), withClock(clk.now))
+	clk.t = mustParseTime(t, "2026-11-13T21:30:00Z")
+
+	group := func(repSummary, sibSummary string) Alert {
+		rep := lossAlert("JdwillmsenMinecraftWorldChunksLost", "fp-rep", "2026-11-13T21:30:00Z", repSummary)
+		sib := lossAlert("JdwillmsenMinecraftWorldChunksLost", "fp-sib", "2026-11-13T21:30:00Z", sibSummary)
+		rep.Siblings = []Alert{sib}
+		return rep
+	}
+	ctx := context.Background()
+	if err := p.Handle(ctx, group("Minecraft FWB has lost 100 world chunks", "Minecraft FWB has lost 100 world chunks")); err != nil {
+		t.Fatal(err)
+	}
+	if h.n != 1 {
+		t.Fatalf("investigations = %d, want 1", h.n)
+	}
+	clk.advance(4 * time.Hour)
+	if err := p.Handle(ctx, group("Minecraft FWB has lost 100 world chunks", "Minecraft FWB has lost 500 world chunks")); err != nil {
+		t.Fatal(err)
+	}
+	if h.n != 1 {
+		t.Fatalf("repeat investigations = %d, want 1 (representative unchanged)", h.n)
+	}
+	clk.advance(4 * time.Hour)
+	sib := lossAlert("JdwillmsenMinecraftWorldChunksLost", "fp-sib", "2026-11-13T21:30:00Z", "Minecraft FWB has lost 500 world chunks")
+	if err := p.Handle(ctx, sib); err != nil {
+		t.Fatal(err)
+	}
+	if h.n != 2 {
+		t.Fatalf("investigations = %d, want 2: sibling growth from 100 to 500 was hidden by the skipped repeat", h.n)
+	}
+}
+
+func TestInvestigatedGroupRefreshesSiblingValueBaseline(t *testing.T) {
+	clk := &fakeClock{}
+	h := &countingHolmes{}
+	p := newTestPipeline(t, h, &fakeJira{key: "OPS-389"}, 6*time.Hour, clk)
+	const startsAt = "2026-11-13T21:30:00Z"
+	alert := func(fp, lost string) Alert {
+		return lossAlert("JdwillmsenMinecraftWorldChunksLost", fp, startsAt, "Minecraft FWB has lost "+lost+" world chunks")
+	}
+	for _, lost := range []string{"100", "500"} {
+		rep := alert("fp-rep", lost)
+		rep.Siblings = []Alert{alert("fp-sib", lost)}
+		if err := p.Handle(context.Background(), rep); err != nil {
+			t.Fatal(err)
+		}
+		clk.advance(4 * time.Hour)
+	}
+	if h.n != 2 {
+		t.Fatalf("investigations = %d, want 2 (first firing, then growth)", h.n)
+	}
+	if err := p.Handle(context.Background(), alert("fp-sib", "500")); err != nil {
+		t.Fatal(err)
+	}
+	if h.n != 2 {
+		t.Fatalf("investigations = %d, want 2: the group investigation already covered this value", h.n)
+	}
+}
+
 // The same lifecycle for an ordinary alert still closes, so the class is the
 // only thing that changed.
 func TestDatalossDoesNotChangeOrdinaryAutoClose(t *testing.T) {

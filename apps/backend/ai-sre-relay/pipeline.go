@@ -188,7 +188,10 @@ func (p *Pipeline) countRepeat(a Alert) (int, bool) {
 // as separate in-flight keys precisely so it can — and overwriting would drop
 // the pending close it started, silently, after the ticket had already been
 // commented and announced as resolving.
-func (p *Pipeline) remember(a Alert, issue IssueKey) {
+//
+// keepValue preserves a data-loss value already recorded for this episode.
+// Refreshing it without an investigation would hide growth nobody looked at.
+func (p *Pipeline) remember(a Alert, issue IssueKey, keepValue bool) {
 	if a.Fingerprint == "" || issue == "" {
 		return
 	}
@@ -210,6 +213,9 @@ func (p *Pipeline) remember(a Alert, issue IssueKey) {
 	// again at one.
 	if f.startsAt == a.StartsAt {
 		next.repeats = f.repeats
+		if keepValue && f.hasValue {
+			next.value, next.hasValue = f.value, true
+		}
 	}
 	p.active[a.Fingerprint] = next
 }
@@ -224,9 +230,9 @@ func (p *Pipeline) withValue(f firing, a Alert) firing {
 
 // trackSiblings ties every alert collapsed into a to the same ticket, so its
 // own resolve finds the ticket and the ticket is not closed while it fires.
-func (p *Pipeline) trackSiblings(a Alert, issue IssueKey) {
+func (p *Pipeline) trackSiblings(a Alert, issue IssueKey, keepValue bool) {
 	for _, s := range a.Siblings {
-		p.remember(s, issue)
+		p.remember(s, issue, keepValue)
 	}
 }
 
@@ -656,7 +662,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 			if nerr := p.jira.NoteRefire(ctx, f.issue, n); nerr != nil {
 				log.Error("refire note failed", "issue", f.issue, "err", nerr)
 			}
-			p.trackSiblings(a, f.issue)
+			p.trackSiblings(a, f.issue, true)
 			p.counters.repeatsSkipped.Add(1)
 			log.Info("alert still firing with an open ticket; skipping investigation",
 				"issue", f.issue, "repeat", n)
@@ -700,8 +706,8 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 		log.Error("jira upsert failed", "err", jerr)
 	} else {
 		issue = k
-		p.remember(a, issue)
-		p.trackSiblings(a, issue)
+		p.remember(a, issue, false)
+		p.trackSiblings(a, issue, false)
 	}
 
 	var prLink *PRLink
