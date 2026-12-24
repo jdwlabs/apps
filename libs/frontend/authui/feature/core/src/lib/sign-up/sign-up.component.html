@@ -4,125 +4,140 @@
       <h1 data-cy="title">Sign Up</h1>
     </mat-card-title>
     <mat-card-content>
-      <form [formGroup]="signUpForm">
-        <mat-form-field
-          appearance="outline"
-          class="email-field"
-          data-cy="email-address-field"
-        >
-          <mat-label>Enter your email</mat-label>
-          <input
-            formControlName="email"
-            matInput
-            placeholder="Email Address"
-            required
-            type="email"
-          />
-          @if (this.signUpForm.get('email')?.invalid) {
-            <mat-error>
-              {{ getErrorMessage('email') }}
-            </mat-error>
-          }
-        </mat-form-field>
-        <ng-container formGroupName="matchingPassword">
+      @if (signUpOpen) {
+        <form [formGroup]="signUpForm">
           <mat-form-field
             appearance="outline"
-            class="password-field"
-            data-cy="password-field"
+            class="email-field"
+            data-cy="email-address-field"
           >
-            <mat-label>Enter your password</mat-label>
+            <mat-label>Enter your email</mat-label>
             <input
-              [type]="hide ? 'password' : 'text'"
-              formControlName="password"
+              formControlName="email"
               matInput
-              placeholder="Password"
+              placeholder="Email Address"
               required
+              type="email"
             />
-            <button
-              (click)="hide = !hide"
-              [attr.aria-label]="'Hide password'"
-              [attr.aria-pressed]="hide"
-              data-cy="password-visibility-button"
-              mat-icon-button
-              matSuffix
-              type="button"
-            >
-              <mat-icon>{{ hide ? 'visibility_off' : 'visibility' }}</mat-icon>
-            </button>
-            @if (
-              this.signUpForm.get('matchingPassword')?.get('password')?.invalid
-            ) {
+            @if (this.signUpForm.get('email')?.invalid) {
               <mat-error>
-                {{ getPasswordErrorMessage('password') }}
+                {{ getErrorMessage('email') }}
               </mat-error>
             }
           </mat-form-field>
-          <mat-form-field
-            [subscriptSizing]="
+          <ng-container formGroupName="matchingPassword">
+            <mat-form-field
+              appearance="outline"
+              class="password-field"
+              data-cy="password-field"
+            >
+              <mat-label>Enter your password</mat-label>
+              <input
+                [type]="hide ? 'password' : 'text'"
+                formControlName="password"
+                matInput
+                placeholder="Password"
+                required
+              />
+              <button
+                (click)="hide = !hide"
+                [attr.aria-label]="'Hide password'"
+                [attr.aria-pressed]="hide"
+                data-cy="password-visibility-button"
+                mat-icon-button
+                matSuffix
+                type="button"
+              >
+                <mat-icon>{{
+                  hide ? 'visibility_off' : 'visibility'
+                }}</mat-icon>
+              </button>
+              @if (
+                this.signUpForm.get('matchingPassword')?.get('password')
+                  ?.invalid
+              ) {
+                <mat-error>
+                  {{ getPasswordErrorMessage('password') }}
+                </mat-error>
+              }
+            </mat-form-field>
+            <mat-form-field
+              [subscriptSizing]="
+                this.signUpForm.get('matchingPassword')?.invalid &&
+                (this.signUpForm.get('matchingPassword')?.get('confirmPassword')
+                  ?.dirty ||
+                  this.signUpForm
+                    .get('matchingPassword')
+                    ?.get('confirmPassword')?.touched)
+                  ? 'dynamic'
+                  : 'fixed'
+              "
+              appearance="outline"
+              class="confirm-password-field"
+              data-cy="confirm-password-field"
+            >
+              <mat-label>Enter your confirm password</mat-label>
+              <input
+                [type]="hide ? 'password' : 'text'"
+                formControlName="confirmPassword"
+                matInput
+                placeholder="Confirm Password"
+                required
+              />
+              <button
+                (click)="hide = !hide"
+                [attr.aria-label]="'Hide password'"
+                [attr.aria-pressed]="hide"
+                data-cy="confirm-password-visibility-button"
+                mat-icon-button
+                matSuffix
+                type="button"
+              >
+                <mat-icon>{{
+                  hide ? 'visibility_off' : 'visibility'
+                }}</mat-icon>
+              </button>
+              @if (
+                this.signUpForm.get('matchingPassword')?.get('confirmPassword')
+                  ?.invalid
+              ) {
+                <mat-error>
+                  {{ getPasswordErrorMessage('confirmPassword') }}
+                </mat-error>
+              }
+            </mat-form-field>
+            @if (
               this.signUpForm.get('matchingPassword')?.invalid &&
               (this.signUpForm.get('matchingPassword')?.get('confirmPassword')
                 ?.dirty ||
                 this.signUpForm.get('matchingPassword')?.get('confirmPassword')
-                  ?.touched)
-                ? 'dynamic'
-                : 'fixed'
-            "
-            appearance="outline"
-            class="confirm-password-field"
-            data-cy="confirm-password-field"
-          >
-            <mat-label>Enter your confirm password</mat-label>
-            <input
-              [type]="hide ? 'password' : 'text'"
-              formControlName="confirmPassword"
-              matInput
-              placeholder="Confirm Password"
-              required
-            />
-            <button
-              (click)="hide = !hide"
-              [attr.aria-label]="'Hide password'"
-              [attr.aria-pressed]="hide"
-              data-cy="confirm-password-visibility-button"
-              mat-icon-button
-              matSuffix
-              type="button"
-            >
-              <mat-icon>{{ hide ? 'visibility_off' : 'visibility' }}</mat-icon>
-            </button>
-            @if (
-              this.signUpForm.get('matchingPassword')?.get('confirmPassword')
-                ?.invalid
+                  ?.touched) &&
+              getErrorMessage('matchingPassword') !== ''
             ) {
-              <mat-error>
-                {{ getPasswordErrorMessage('confirmPassword') }}
+              <mat-error
+                class="match-password"
+                data-cy="matching-password-error"
+              >
+                {{ getErrorMessage('matchingPassword') }}
               </mat-error>
             }
-          </mat-form-field>
-          @if (
-            this.signUpForm.get('matchingPassword')?.invalid &&
-            (this.signUpForm.get('matchingPassword')?.get('confirmPassword')
-              ?.dirty ||
-              this.signUpForm.get('matchingPassword')?.get('confirmPassword')
-                ?.touched) &&
-            getErrorMessage('matchingPassword') !== ''
-          ) {
-            <mat-error class="match-password" data-cy="matching-password-error">
-              {{ getErrorMessage('matchingPassword') }}
-            </mat-error>
-          }
-        </ng-container>
-        <button
-          (click)="signUp()"
-          [disabled]="signUpForm.invalid"
-          color="primary"
-          data-cy="submit-button"
-          mat-raised-button
-          type="submit"
-        >
-          Sign Up
-        </button>
-      </form>
+          </ng-container>
+          <button
+            (click)="signUp()"
+            [disabled]="signUpForm.invalid"
+            color="primary"
+            data-cy="submit-button"
+            mat-raised-button
+            type="submit"
+          >
+            Sign Up
+          </button>
+        </form>
+      } @else {
+        <p data-cy="sign-up-closed">
+          Sign-up is closed right now. Existing accounts can still sign in.
+        </p>
+      }
     </mat-card-content>
     <mat-card-actions data-cy="sign-in">
       Already have an account?

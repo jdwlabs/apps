@@ -15,6 +15,7 @@ import {
   EMAIL_PATTERN_VALIDATION_MESSAGE,
   EMAIL_REQUIRED_VALIDATION_MESSAGE,
   EMAIL_VALIDATOR_PATTERN,
+  ENVIRONMENT,
   PASSWORD_MATCH_VALIDATION_MESSAGE,
   PASSWORD_MIN_LENGTH_VALIDATION_MESSAGE,
   PASSWORD_PATTERN_VALIDATION_MESSAGE,
@@ -53,6 +54,9 @@ import { AuthService } from '@jdw/frontend-shared-data-access';
 })
 export class SignUpComponent {
   hide = true;
+  // An unset variable reaches the page as an unreplaced "$NAME" placeholder, so
+  // only an explicit "true" shows the form.
+  signUpOpen = inject(ENVIRONMENT).PUBLIC_SIGN_UP_ENABLED === 'true';
   signUpForm = new FormGroup({
     email: new FormControl('', {
       nonNullable: true,
