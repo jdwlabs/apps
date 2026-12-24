@@ -158,24 +158,22 @@ func TestAMinterRefusesAConfigurationItCannotSignWith(t *testing.T) {
 	}
 }
 
-func TestTheSeededHashIsOneThisImplementationCanRead(t *testing.T) {
-	// The hash the deployed schema seeds its system user with, written by
-	// Spring's BCryptPasswordEncoder. Read rather than matched: what has to hold
-	// at cutover is that this implementation parses the JVM's output at the cost
-	// the JVM chose, and asserting that costs nothing a plaintext in the source
-	// tree would.
-	const seeded = "$2a$10$v5e3IStWiGNj1tmB8WWoguoVQHFThHyMlqaOJP1vrNyrrcZfwDRBa" // gitleaks:allow
+func TestAHashInTheJvmEncodersFormIsOneThisImplementationCanRead(t *testing.T) {
+	// The widely published BCrypt example, in the form Spring's
+	// BCryptPasswordEncoder writes. Read rather than matched: what has to hold
+	// is that this implementation parses the JVM's output at its default cost.
+	const encoded = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy" // gitleaks:allow
 
-	cost, err := bcrypt.Cost([]byte(seeded))
+	cost, err := bcrypt.Cost([]byte(encoded))
 
 	if err != nil {
-		t.Fatalf("a hash the deployed database holds is unreadable here: %v", err)
+		t.Fatalf("a hash in the JVM's form is unreadable here: %v", err)
 	}
 	if cost != bcrypt.DefaultCost {
 		t.Errorf("cost = %d, want %d; the two encoders disagree on how much work a check is",
 			cost, bcrypt.DefaultCost)
 	}
-	if passwordMatches(seeded, "Password1!") {
+	if passwordMatches(encoded, "Password1!") {
 		t.Error("an arbitrary password matched a hash it did not produce")
 	}
 }
