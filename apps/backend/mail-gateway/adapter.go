@@ -21,6 +21,8 @@ type Message struct {
 // wrap ErrNotAccepted or ErrRejected only when it knows the provider does not
 // hold the message. Any other error is treated as an unknown outcome and is
 // never resent automatically.
+// Errors are logged and stored, so they must not carry addresses, content or
+// credentials.
 type Adapter interface {
 	Send(ctx context.Context, message Message) (providerMessageID string, err error)
 }

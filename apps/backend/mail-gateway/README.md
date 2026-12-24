@@ -19,20 +19,21 @@ ON CONFLICT (message_id) DO NOTHING;
 
 `message_id` is the idempotency key: one id is one mail, however often it is
 inserted. It may hold letters, digits, `.`, `_` and `-`, up to 128 characters,
-and must be generated, never derived from a token or an address: it is logged.
+and must be generated, never derived from a token or an address: it is logged. The
+requester's database role needs `INSERT` on `mail.outbox`.
 
 ## Delivery guarantee
 
 SMTP has no idempotent hand-off, so exactly-once is not possible. The gateway
 chooses **at most one automatic hand-off**:
 
-| What happened                                | Result                         |
-| -------------------------------------------- | ------------------------------ |
-| The server took the message                  | `sent`                         |
-| It refused temporarily, or was never reached | retried with backoff, 12 times |
-| It refused permanently, or rendering failed  | `failed`                       |
-| No answer after the message was handed over  | `unknown`, never resent        |
-| The consumer died while holding the message  | `unknown`, never resent        |
+| What happened                                | Result                        |
+| -------------------------------------------- | ----------------------------- |
+| The server took the message                  | `sent`                        |
+| It refused temporarily, or was never reached | retried, 12 attempts in total |
+| It refused permanently, or rendering failed  | `failed`                      |
+| No answer after the message was handed over  | `unknown`, never resent       |
+| The consumer died while holding the message  | `unknown`, never resent       |
 
 No row is deleted. `failed` and `unknown` rows wait for a person; see the
 [runbook](../../../docs/mail-gateway-runbook.md).

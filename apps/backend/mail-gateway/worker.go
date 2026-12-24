@@ -82,7 +82,11 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		slog.Error("messages parked after their consumer stopped; delivery unconfirmed", "count", parked)
 	}
 
-	claim, deferred, window, err := w.Outbox.Claim(ctx, w.Now(), lease, w.Limits)
+	// A claim cancelled halfway through its commit could leave a message held
+	// that no one goes on to send.
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
+	defer cancel()
+	claim, deferred, window, err := w.Outbox.Claim(claimCtx, w.Now(), lease, w.Limits)
 	if err != nil {
 		return false, err
 	}
