@@ -4,10 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 )
+
+var errHolmesResponse = errors.New("holmes: decode")
+
+// holmesStatusError is a non-200 answer from Holmes.
+type holmesStatusError int
+
+func (e holmesStatusError) Error() string { return fmt.Sprintf("holmes: status %d", int(e)) }
 
 type HolmesClient struct {
 	baseURL string
@@ -133,11 +141,11 @@ func (c *HolmesClient) chat(ctx context.Context, a Alert) (chatResponse, error) 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return chatResponse{}, fmt.Errorf("holmes: status %d", resp.StatusCode)
+		return chatResponse{}, holmesStatusError(resp.StatusCode)
 	}
 	var cr chatResponse
 	if err := json.NewDecoder(resp.Body).Decode(&cr); err != nil {
-		return chatResponse{}, fmt.Errorf("holmes: decode: %w", err)
+		return chatResponse{}, fmt.Errorf("%w: %w", errHolmesResponse, err)
 	}
 	return cr, nil
 }

@@ -33,6 +33,12 @@ func (a Alert) Severity() string  { return a.Labels["severity"] }
 type Analysis struct {
 	RootCause string // full markdown analysis
 	Evidence  []ToolEvidence
+	// Failed marks a report that the investigation produced nothing: RootCause
+	// then holds the alert's facts, and a ticket is told so only once.
+	Failed bool
+	// Noteworthy marks a failed report that carries news the ticket must get
+	// even though it already knows the investigation is failing.
+	Noteworthy bool
 }
 
 // Patch is a machine-readable, single-file remediation proposal.

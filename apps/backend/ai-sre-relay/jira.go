@@ -45,6 +45,10 @@ type noisyState struct {
 	analysis [sha256.Size]byte
 	hasAn    bool
 	count    int
+	// failed is set while the ticket already says its investigation failed.
+	failed bool
+	// analysed is set once the ticket carries an analysis.
+	analysed bool
 	// used orders eviction when the table is full.
 	used time.Time
 }
@@ -243,6 +247,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 	if al := j.alertLabel(a); al != "" {
 		j.rememberKnown(al, key)
 	}
+	j.track(key, noisyState{failed: an.Failed, analysed: !an.Failed})
 	return key, nil
 }
 
@@ -333,9 +338,9 @@ func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, an Analysis,
 	}
 	if done {
 		// A reopen is a lifecycle event and always explains itself.
-		return j.commentAnalysis(ctx, key, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an.RootCause, true)
+		return j.comment(ctx, key, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an, true)
 	}
-	return j.commentAnalysis(ctx, key, "", an.RootCause, false)
+	return j.comment(ctx, key, "", an, false)
 }
 
 // IsOpen reports whether an issue is still actionable. It reads the issue
@@ -561,7 +566,7 @@ func (j *JiraClient) FindOpenByFingerprint(ctx context.Context, a Alert) (IssueK
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func (j *JiraClient) groupInto(ctx context.Context, key IssueKey, an Analysis) (IssueKey, error) {
-	return j.commentAnalysis(ctx, key, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an.RootCause, false)
+	return j.comment(ctx, key, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
 }
 
 // withhold records a comment that was deliberately not posted. It is not an
@@ -594,6 +599,36 @@ func (j *JiraClient) commentNote(ctx context.Context, key IssueKey, text string)
 	return key, nil
 }
 
+// comment posts what an investigation produced: its analysis, or the fact that
+// there is none. Callers hold mu.
+func (j *JiraClient) comment(ctx context.Context, key IssueKey, header string, an Analysis, force bool) (IssueKey, error) {
+	if an.Failed {
+		return j.commentFailure(ctx, key, header+an.RootCause, force || an.Noteworthy)
+	}
+	return j.commentAnalysis(ctx, key, header, an.RootCause, force)
+}
+
+// commentFailure tells a ticket once that its investigation is failing; the
+// retries that follow have nothing to add. Callers hold mu.
+func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, text string, force bool) (IssueKey, error) {
+	st := j.noisy[key]
+	switch {
+	case !force && st.count >= maxNoisyCommentsPerTicket:
+		return j.withhold(key, "ticket comment ceiling reached", st.count)
+	case !force && st.failed:
+		return j.withhold(key, "failed investigation already recorded", st.count)
+	case !force && st.analysed:
+		return j.withhold(key, "ticket already has an analysis", st.count)
+	}
+	if _, err := j.commentOn(ctx, key, text); err != nil {
+		return "", err
+	}
+	st.failed = true
+	st.count++
+	j.track(key, st)
+	return key, nil
+}
+
 // commentAnalysis posts a root-cause analysis under a header. An analysis that
 // differs from the last one posted on the ticket is new information and is
 // never rate limited; an identical one is withheld. Both stop at the ceiling,
@@ -606,12 +641,17 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 	case !force && st.count >= maxNoisyCommentsPerTicket:
 		return j.withhold(key, "ticket comment ceiling reached", st.count)
 	case !force && st.hasAn && st.analysis == h:
+		st.failed = false
+		j.track(key, st)
 		return j.withhold(key, "analysis identical to the last one", st.count)
+	}
+	if st.failed && header == "" {
+		header = "✅ Investigation succeeded after an earlier failure.\n\n"
 	}
 	if _, err := j.commentOn(ctx, key, header+rootCause); err != nil {
 		return "", err
 	}
-	st.analysis, st.hasAn = h, true
+	st.analysis, st.hasAn, st.failed, st.analysed = h, true, false, true
 	st.count++
 	j.track(key, st)
 	return key, nil
