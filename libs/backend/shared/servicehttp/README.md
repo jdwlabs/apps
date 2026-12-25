@@ -25,7 +25,7 @@ libs/backend/shared/servicehttp/
 ├── go.mod                # module libs/backend/shared/servicehttp
 ├── router.go             # Spring's path specificity and refusal ordering
 ├── cors.go               # The CorsFilter SecurityConfig installs, reproduced
-├── headers.go            # nosniff and frame-deny, as HeaderWriterFilter sends
+├── headers.go            # security headers, as HeaderWriterFilter sends
 ├── metrics.go            # http_server_requests_seconds, as Micrometer names it
 └── project.json          # Nx project configuration
 ```
@@ -106,15 +106,16 @@ ports, with `[*]` standing for any port or none.
 
 ## 🛡️ Security headers wrap everything
 
-`SecurityHeaders` sends `X-Content-Type-Options: nosniff` and
-`X-Frame-Options: DENY`, the two headers Spring Security's `HeaderWriterFilter`
-puts on every response the JVM serves.
+`SecurityHeaders` sends the headers Spring Security's `HeaderWriterFilter` puts
+on every response the JVM serves, with the same values: `nosniff`, frame-deny,
+`X-XSS-Protection: 0`, HSTS, and the no-store set (`Cache-Control`, `Pragma`,
+`Expires`) that keeps browsers from caching personal data.
 
 ```go
 handler := servicehttp.SecurityHeaders(config.CORS.Handler(next))
 ```
 
-It sets both before the wrapped handler runs, so a refusal written by any inner
+It sets them before the wrapped handler runs, so a refusal written by any inner
 layer — a 401 from authentication, a 403 from CORS, a 404 from the router —
 carries them as the JVM's responses do. It sits outside CORS because the JVM's
 header writer runs ahead of its `CorsFilter`.

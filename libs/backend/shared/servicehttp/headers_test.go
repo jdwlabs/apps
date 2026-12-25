@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+// Captured from a live JVM response.
+var jvmSecurityHeaders = map[string]string{
+	"X-Content-Type-Options":    "nosniff",
+	"X-Frame-Options":           "DENY",
+	"X-XSS-Protection":          "0",
+	"Cache-Control":             "no-cache, no-store, max-age=0, must-revalidate",
+	"Pragma":                    "no-cache",
+	"Expires":                   "0",
+	"Strict-Transport-Security": "max-age=31536000 ; includeSubDomains",
+}
+
 func TestSecurityHeadersAreOnEveryResponseWhateverTheStatus(t *testing.T) {
 	// The headers are set before the wrapped handler runs, so a handler that
 	// writes an error and returns early still sends them.
@@ -28,10 +39,9 @@ func TestSecurityHeadersAreOnEveryResponseWhateverTheStatus(t *testing.T) {
 
 func assertSecurityHeaders(t *testing.T, header http.Header) {
 	t.Helper()
-	if got := header.Get("X-Content-Type-Options"); got != "nosniff" {
-		t.Errorf("X-Content-Type-Options = %q, want %q", got, "nosniff")
-	}
-	if got := header.Get("X-Frame-Options"); got != "DENY" {
-		t.Errorf("X-Frame-Options = %q, want %q", got, "DENY")
+	for name, want := range jvmSecurityHeaders {
+		if got := header.Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
 	}
 }
