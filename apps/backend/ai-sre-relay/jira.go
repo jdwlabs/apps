@@ -666,18 +666,27 @@ func listed(a Alert) []Alert {
 	return instances(a)[:1+min(len(a.Siblings), maxListedInstances)]
 }
 
+// namingLabels usually say which object an alert is about.
+var namingLabels = []string{"pod", "statefulset", "deployment", "daemonset", "job_name", "persistentvolumeclaim", "instance"}
+
+// unlistedLabels are shared by every instance collapsed together.
+var unlistedLabels = []string{"alertname", "namespace", "severity"}
+
 func instanceList(alerts []Alert, limit int) string {
 	var b strings.Builder
 	for _, one := range alerts[:min(len(alerts), limit)] {
 		line := "- Fingerprint " + one.Fingerprint
-		// The labels are what tells a person which instance this is.
-		for _, name := range slices.Sorted(maps.Keys(one.Labels)) {
-			if name != "alertname" && name != "namespace" && name != "severity" {
-				line += ", " + name + " " + one.Labels[name]
-			}
-		}
+		// Start time and the naming labels go first, so that truncation only
+		// drops the ones that rarely tell instances apart.
 		if one.StartsAt != "" {
 			line += ", started " + one.StartsAt
+		}
+		done := slices.Clone(unlistedLabels)
+		for _, name := range append(slices.Clone(namingLabels), slices.Sorted(maps.Keys(one.Labels))...) {
+			if v, ok := one.Labels[name]; ok && !slices.Contains(done, name) {
+				line += ", " + name + " " + v
+				done = append(done, name)
+			}
 		}
 		b.WriteString("\n" + truncate(line, maxInstanceRunes))
 	}
