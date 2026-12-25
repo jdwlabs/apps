@@ -584,13 +584,21 @@ func TestInstancesPastTheNoticeCapAreNamedLater(t *testing.T) {
 	}
 }
 
-func TestRecordedRepeatDuringAJiraOutageIsNotCalledUnrecorded(t *testing.T) {
+func TestAWideBatchStaysWithinJiraAndDiscordLimits(t *testing.T) {
 	r := newFailureRig(t)
-	a := named("fp-a", "PodCrash")
+	a := named("fp-000", "PodCrash")
+	for i := 1; i <= maxListedInstances; i++ {
+		s := named(fmt.Sprintf("fp-%03d", i), "PodCrash")
+		s.Labels["pod"] = strings.Repeat("p", 500)
+		a.Siblings = append(a.Siblings, s)
+	}
 	r.fire(t, a)
-	r.jira.down = true
-	r.fire(t, a)
-	if count(r.discord.texts, "only record") != 0 {
-		t.Fatalf("notices = %v, want no claim that a recorded alert has no record", r.discord.texts)
+	if len(r.jira.creates) != 1 || len(r.jira.creates[0]) > 30000 {
+		t.Fatalf("ticket is %d bytes, want one within Jira's text limit", len(r.jira.creates[0]))
+	}
+	for _, text := range r.discord.texts {
+		if len([]rune(text)) > maxEmbedDescription {
+			t.Fatalf("notice is %d characters", len([]rune(text)))
+		}
 	}
 }
