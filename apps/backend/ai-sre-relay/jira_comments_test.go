@@ -42,6 +42,7 @@ func newClockedJira(srv *httptest.Server) (*JiraClient, *time.Time) {
 
 func TestJiraAnalysisComments(t *testing.T) {
 	ctx := context.Background()
+	a := Alert{Fingerprint: "test-fingerprint"}
 	cases := []struct {
 		name  string
 		steps func(j *JiraClient, at *time.Time)
@@ -49,22 +50,22 @@ func TestJiraAnalysisComments(t *testing.T) {
 	}{
 		{"a different analysis right after a note still posts", func(j *JiraClient, _ *time.Time) {
 			_ = j.NoteRefire(ctx, "K-1", 1)
-			_, _ = j.groupInto(ctx, "K-1", Analysis{RootCause: "cause A"})
-			_, _ = j.groupInto(ctx, "K-1", Analysis{RootCause: "cause B"})
+			_, _ = j.groupInto(ctx, "K-1", a, Analysis{RootCause: "cause A"})
+			_, _ = j.groupInto(ctx, "K-1", a, Analysis{RootCause: "cause B"})
 		}, 3},
 		{"the same analysis is not reposted", func(j *JiraClient, at *time.Time) {
-			_, _ = j.groupInto(ctx, "K-1", Analysis{RootCause: "cause A"})
+			_, _ = j.groupInto(ctx, "K-1", a, Analysis{RootCause: "cause A"})
 			*at = at.Add(24 * time.Hour)
-			_, _ = j.updateIssue(ctx, "K-1", Analysis{RootCause: "cause A"}, false)
+			_, _ = j.updateIssue(ctx, "K-1", a, Analysis{RootCause: "cause A"}, false)
 		}, 1},
 		{"a changed analysis posts after an unchanged one was withheld", func(j *JiraClient, _ *time.Time) {
-			_, _ = j.updateIssue(ctx, "K-1", Analysis{RootCause: "cause A"}, false)
-			_, _ = j.updateIssue(ctx, "K-1", Analysis{RootCause: "cause A"}, false)
-			_, _ = j.updateIssue(ctx, "K-1", Analysis{RootCause: "cause B"}, false)
+			_, _ = j.updateIssue(ctx, "K-1", a, Analysis{RootCause: "cause A"}, false)
+			_, _ = j.updateIssue(ctx, "K-1", a, Analysis{RootCause: "cause A"}, false)
+			_, _ = j.updateIssue(ctx, "K-1", a, Analysis{RootCause: "cause B"}, false)
 		}, 2},
 		{"new analyses stop at the ceiling", func(j *JiraClient, _ *time.Time) {
 			for n := range maxNoisyCommentsPerTicket + 20 {
-				_, _ = j.updateIssue(ctx, "K-1", Analysis{RootCause: fmt.Sprintf("cause %d", n)}, false)
+				_, _ = j.updateIssue(ctx, "K-1", a, Analysis{RootCause: fmt.Sprintf("cause %d", n)}, false)
 			}
 		}, maxNoisyCommentsPerTicket},
 		{"a notes-and-analyses mix shares one ceiling", func(j *JiraClient, at *time.Time) {
@@ -72,7 +73,7 @@ func TestJiraAnalysisComments(t *testing.T) {
 				*at = at.Add(noisyCommentInterval + time.Minute)
 				_ = j.NoteRefire(ctx, "K-1", n)
 			}
-			_, _ = j.updateIssue(ctx, "K-1", Analysis{RootCause: "late analysis"}, false)
+			_, _ = j.updateIssue(ctx, "K-1", a, Analysis{RootCause: "late analysis"}, false)
 		}, maxNoisyCommentsPerTicket},
 	}
 	for _, tc := range cases {
