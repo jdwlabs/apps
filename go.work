@@ -10,6 +10,7 @@ use (
 	./apps/backend/anthropic-spend-exporter
 	./apps/backend/github-repo-health-exporter
 	./apps/backend/identity-service
+	./apps/backend/mail-gateway
 	./apps/backend/profile-service
 	./apps/backend/servicediscovery
 	./libs/backend/shared/auth

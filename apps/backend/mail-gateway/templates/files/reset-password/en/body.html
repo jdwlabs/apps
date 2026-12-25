@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reset your password</title>
+  </head>
+  <body style="margin:0;padding:24px;background:#f4f4f5;color:#18181b;font-family:Arial,sans-serif;">
+    <div style="max-width:480px;margin:0 auto;padding:24px;background:#ffffff;border-radius:8px;">
+      <h1 style="font-size:20px;">Reset your password</h1>
+      <p>Someone asked to reset the password for the account using this address.</p>
+      <p><a href="{{.Link}}" style="display:inline-block;padding:12px 20px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:6px;">Reset password</a></p>
+      <p>The link expires in {{.ExpiresInMinutes}} minutes and works once.</p>
+      <p>If the button does not work, copy this address into your browser:<br>{{.Link}}</p>
+      <p style="color:#52525b;">If you did not ask for this, you can ignore this message. Your password has not changed.</p>
+    </div>
+  </body>
+</html>

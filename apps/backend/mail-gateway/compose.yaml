@@ -1,0 +1,17 @@
+# Postgres and a catch-all mail server for running the gateway on a workstation.
+# Mail appears at http://localhost:8025 and never leaves the machine.
+name: mail-gateway-dev
+services:
+  postgres:
+    image: postgres:18-alpine
+    ports:
+      - '127.0.0.1:5432:5432'
+    environment:
+      POSTGRES_DB: jdw
+      POSTGRES_USER: jdw
+      POSTGRES_PASSWORD: jdw
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'

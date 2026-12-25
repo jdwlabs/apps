@@ -9,3 +9,7 @@ pnpm-lock.yaml
 LICENSE.md
 /apps/e2e/platform-live-e2e/src/harness/generated
 /apps/backend/*/build/
+
+# Mail bodies and their golden files are compared byte for byte.
+/apps/backend/mail-gateway/templates/files
+/apps/backend/mail-gateway/templates/testdata
