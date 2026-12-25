@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -664,10 +666,14 @@ func instanceList(alerts []Alert, limit int) string {
 	var b strings.Builder
 	for _, one := range alerts[:min(len(alerts), limit)] {
 		fmt.Fprintf(&b, "\n- Fingerprint %s", one.Fingerprint)
-		for _, f := range [][2]string{{"pod", one.Labels["pod"]}, {"instance", one.Labels["instance"]}, {"started", one.StartsAt}} {
-			if f[1] != "" {
-				fmt.Fprintf(&b, ", %s %s", f[0], truncate(f[1], 100))
+		// The labels are what tells a person which instance this is.
+		for _, name := range slices.Sorted(maps.Keys(one.Labels)) {
+			if name != "alertname" && name != "namespace" && name != "severity" {
+				fmt.Fprintf(&b, ", %s %s", name, truncate(one.Labels[name], 100))
 			}
+		}
+		if one.StartsAt != "" {
+			fmt.Fprintf(&b, ", started %s", one.StartsAt)
 		}
 	}
 	if more := len(alerts) - limit; more > 0 {
@@ -787,20 +793,19 @@ func (j *JiraClient) commentOn(ctx context.Context, key IssueKey, text string) (
 }
 
 func (j *JiraClient) create(ctx context.Context, a Alert, an Analysis) (IssueKey, error) {
+	if an.Failed && len(a.Siblings) > 0 {
+		an.RootCause += "\n\nAlso affected:\n" + instanceList(a.Siblings, maxListedInstances)
+	}
 	labels := []string{j.label(a), "ai-sre"}
 	if al := j.alertLabel(a); al != "" {
 		labels = append(labels, al)
-	}
-	description := an.RootCause
-	if an.Failed && len(a.Siblings) > 0 {
-		description += "\n\nAlso affected:\n" + instanceList(a.Siblings, maxListedInstances)
 	}
 	create := map[string]any{
 		"fields": map[string]any{
 			"project":     map[string]string{"key": j.projectKey},
 			"issuetype":   map[string]string{"name": j.issueType},
 			"summary":     "AI-SRE: " + a.Name(),
-			"description": adfDoc(description),
+			"description": adfDoc(an.RootCause),
 			"labels":      labels,
 		},
 	}

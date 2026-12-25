@@ -104,6 +104,11 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed for a failed investigation", "err", err)
 		issue = ""
+		// A ticket written earlier still records a repeat, though it cannot be
+		// reached now. A grown value is not on it, so that is still announced.
+		if known := p.trackedIssue(a); known != "" && growth == "" && len(p.jira.Unrecorded(known, a)) == 0 {
+			issue, missing = known, nil
+		}
 	} else {
 		// A baseline moves only when the new value was written on the ticket.
 		p.remember(a, issue, growth == "")
@@ -118,6 +123,13 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 	}
 
 	p.announceFailure(ctx, log, a, issue, missing, reason)
+}
+
+// trackedIssue is the ticket this alert is already tied to, if any.
+func (p *Pipeline) trackedIssue(a Alert) IssueKey {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.active[a.Fingerprint].issue
 }
 
 // markFailed makes the next firing investigate again instead of being skipped
@@ -187,6 +199,19 @@ func (o *outage) failed(now time.Time, subjects ...string) failureNotices {
 	return n
 }
 
+// unposted returns the alerts that no notice of this outage has named.
+func (o *outage) unposted(alerts []Alert) []Alert {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var fresh []Alert
+	for _, a := range alerts {
+		if !o.told[unfiledSubject(a)] {
+			fresh = append(fresh, a)
+		}
+	}
+	return fresh
+}
+
 // unsent puts back a start or summary Discord did not accept, so a later
 // failure posts it. A start already delivered still earns its recovery.
 func (o *outage) unsent(n failureNotices) {
@@ -240,8 +265,13 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 	subjects := []string{string(issue)}
 	where := fmt.Sprintf("%s records the alert.", issue)
 	if len(missing) > 0 {
+		// Only the instances the notice names count as posted; the rest are
+		// named by a later notification.
+		if fresh := p.outage.unposted(missing); len(fresh) > 0 {
+			missing = fresh
+		}
 		subjects = subjects[:0]
-		for _, one := range missing {
+		for _, one := range missing[:min(len(missing), maxNoticeInstances)] {
 			subjects = append(subjects, unfiledSubject(one))
 		}
 		if issue == "" {
