@@ -23,6 +23,8 @@ type ticketServer struct {
 	comments []string
 	labels   []string
 	down     bool
+	// noComments fails only comment writes, leaving tickets searchable.
+	noComments bool
 }
 
 func (s *ticketServer) start(t *testing.T) *JiraClient {
@@ -47,6 +49,8 @@ func (s *ticketServer) start(t *testing.T) *JiraClient {
 			s.labels = in.Fields.Labels
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"key":"OPS-` + strconv.Itoa(len(s.creates)) + `"}`))
+		case s.noComments && strings.HasSuffix(r.URL.Path, "/comment"):
+			w.WriteHeader(http.StatusInternalServerError)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comment"):
 			s.comments = append(s.comments, string(body))
 			w.WriteHeader(http.StatusCreated)
@@ -481,5 +485,82 @@ func TestNewOutageSoonAfterRecoveryIsAnnounced(t *testing.T) {
 	r.fire(t, named("fp1", "ServerDown"))
 	if last := r.discord.texts[len(r.discord.texts)-1]; !strings.Contains(last, "started failing") {
 		t.Fatalf("last notice = %q, want the new outage", last)
+	}
+}
+
+func count(texts []string, part string) int {
+	n := 0
+	for _, s := range texts {
+		if strings.Contains(s, part) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestCollapsedSiblingsAreEachRecordedOnce(t *testing.T) {
+	r := newFailureRig(t)
+	a := named("fp-a", "PodCrash")
+	a.Siblings = []Alert{named("fp-b", "PodCrash")}
+	r.fire(t, a)
+	r.fire(t, a)
+	if count(r.jira.creates, "fp-b") != 1 || len(r.jira.comments) != 0 {
+		t.Fatalf("creates = %v, comments = %v, want fp-b on the new ticket once", r.jira.creates, r.jira.comments)
+	}
+
+	a.Siblings = append(a.Siblings, named("fp-c", "PodCrash"))
+	r.fire(t, a)
+	r.fire(t, a)
+	if len(r.jira.comments) != 1 || count(r.jira.comments, "fp-c") != 1 || count(r.jira.comments, "fp-b") != 0 {
+		t.Fatalf("comments = %v, want one comment adding only fp-c", r.jira.comments)
+	}
+}
+
+func TestEachUnwritableInstanceIsPostedOnce(t *testing.T) {
+	r := newFailureRig(t)
+	r.fire(t, named("fp-a", "PodCrash"))
+	r.jira.noComments = true
+
+	b := named("fp-b", "PodCrash")
+	b.Siblings = []Alert{named("fp-s", "PodCrash")}
+	c := named("fp-c", "PodCrash")
+	for range 2 {
+		r.fire(t, b)
+		r.fire(t, c)
+	}
+	for _, fp := range []string{"fp-b", "fp-s", "fp-c"} {
+		if count(r.discord.texts, fp) != 1 {
+			t.Fatalf("notices = %v, want %s named once", r.discord.texts, fp)
+		}
+	}
+}
+
+func TestUnrecordedAlertIsPostedAgainInANewOutage(t *testing.T) {
+	r := newFailureRig(t)
+	down := r.holmes.err
+	r.fire(t, named("fp-a", "PodCrash"))
+	r.jira.noComments = true
+	b := named("fp-b", "PodCrash")
+	r.fire(t, b)
+
+	r.holmes.err = nil
+	r.fire(t, named("fp-x", "Other"))
+	r.holmes.err = down
+	b.StartsAt = "2026-01-01T00:01:00Z"
+	r.fire(t, b)
+	if count(r.discord.texts, "fp-b") != 2 {
+		t.Fatalf("notices = %v, want fp-b posted in both outages", r.discord.texts)
+	}
+}
+
+func TestRefiredAlertIsRecordedAgain(t *testing.T) {
+	r := newFailureRig(t)
+	a := named("fp-a", "PodCrash")
+	r.fire(t, a)
+	a.StartsAt = "2026-01-01T01:00:00Z"
+	r.fire(t, a)
+	r.fire(t, a)
+	if len(r.jira.comments) != 1 {
+		t.Fatalf("comments = %v, want the new firing recorded once", r.jira.comments)
 	}
 }

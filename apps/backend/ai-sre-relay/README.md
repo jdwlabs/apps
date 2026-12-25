@@ -52,22 +52,22 @@ updates the ticket, under the same labels, dedup, data-loss and close rules.
 The reason comes from a fixed list; the raw error stays in the log. The ticket
 work has its own 60s budget, since the investigation may have used the whole
 per-alert deadline. Each alert instance on a ticket is written to it once,
-including one that joins a ticket that already has an analysis. A grown
-data-loss value or a reopen is always written. Past the ticket's comment ceiling
-a new instance is not written, and Discord says so instead.
+including one collapsed into another of the same batch and one that joins a
+ticket that already has an analysis. A new firing of a resolved alert is a new
+instance. A grown data-loss value or a reopen is always written.
 
 Discord gets one notice when investigations start failing, then at most one
 summary with a count per 6h, and one when they succeed again. Each further
-ticket is also posted once, as is each instance its ticket could not record,
-because only critical alerts reach a person by another route. After a recovery, a new start notice is posted once 30 minutes
+ticket is also posted once, because only critical alerts reach a person by
+another route. After a recovery, a new start notice is posted once 30 minutes
 have passed since the last start or summary; earlier failures are only
 counted. Summaries and recovery are
 sent by the next investigation, not by a timer.
 
-If Jira fails too, Discord says once per alert that no ticket exists, and
-`ai_sre_relay_jira_upsert_failures_total` counts it. Nothing is remembered, so
-the next notification retries both. An alert that resolves before then never
-gets a ticket.
+An instance that no ticket records, because Jira failed or the ticket is at its
+comment ceiling, is named in a Discord post once. A failed write is counted by
+`ai_sre_relay_jira_upsert_failures_total`, and the next notification retries it.
+An alert that resolves before then never gets written.
 
 ### Why the close is deferred at all
 

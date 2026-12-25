@@ -23,7 +23,7 @@ type patcher interface {
 }
 type jiraUpserter interface {
 	Upsert(ctx context.Context, a Alert, an Analysis) (IssueKey, error)
-	FailureRecorded(key IssueKey, fingerprint string) bool
+	Unrecorded(key IssueKey, a Alert) []Alert
 	// IsOpen reports whether an issue is still actionable, so a repeat that a
 	// human has already closed out is investigated afresh rather than skipped.
 	IsOpen(ctx context.Context, key IssueKey) (bool, error)

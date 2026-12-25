@@ -47,8 +47,6 @@ type noisyState struct {
 	count    int
 	// failed is set while the ticket already says its investigation failed.
 	failed bool
-	// analysed is set once the ticket carries an analysis.
-	analysed bool
 	// used orders eviction when the table is full.
 	used time.Time
 }
@@ -249,9 +247,9 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 	if al := j.alertLabel(a); al != "" {
 		j.rememberKnown(al, key)
 	}
-	j.track(key, noisyState{failed: an.Failed, analysed: !an.Failed})
+	j.track(key, noisyState{failed: an.Failed})
 	if an.Failed {
-		j.rememberFailure(key, a.Fingerprint)
+		j.rememberFailures(key, listed(a))
 	}
 	return key, nil
 }
@@ -340,6 +338,9 @@ func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, a Alert, an 
 		if err := j.reopen(ctx, key); err != nil {
 			return "", err
 		}
+		// What the closed ticket carried does not count towards the reopened
+		// one, even if the reopening comment fails and is retried.
+		j.forgetFailures(key)
 	}
 	if done {
 		// A reopen is a lifecycle event and always explains itself.
@@ -506,6 +507,7 @@ func (j *JiraClient) Close(ctx context.Context, key IssueKey, resolvedAt time.Ti
 	// A closed ticket takes no more repeat comments, so its state is dead
 	// weight; a reopen starts a fresh budget.
 	delete(j.noisy, key)
+	j.forgetFailures(key)
 	if _, err := j.commentOn(ctx, key, fmt.Sprintf(
 		"🟢 Closed automatically: the alert resolved at %s and stayed resolved for the grace period. If it fires again this ticket is reopened.",
 		stamp(resolvedAt))); err != nil {
@@ -608,19 +610,33 @@ func (j *JiraClient) commentNote(ctx context.Context, key IssueKey, text string)
 // there is none. Callers hold mu.
 func (j *JiraClient) comment(ctx context.Context, key IssueKey, a Alert, header string, an Analysis, force bool) (IssueKey, error) {
 	if an.Failed {
-		return j.commentFailure(ctx, key, a.Fingerprint, header+an.RootCause, force || an.Noteworthy)
+		return j.commentFailure(ctx, key, a, header+an.RootCause, force || an.Noteworthy)
 	}
 	return j.commentAnalysis(ctx, key, header, an.RootCause, force)
 }
 
-// commentFailure records one failed alert instance on its ticket. Callers hold mu.
-func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, fingerprint, text string, force bool) (IssueKey, error) {
-	if !force && j.hasFailureRecord(key, fingerprint) {
+// commentFailure records the instances of a failed alert that its ticket does
+// not carry yet. Callers hold mu.
+func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, a Alert, text string, force bool) (IssueKey, error) {
+	missing := j.unrecorded(key, a)
+	if !force && len(missing) == 0 {
 		return j.withhold(key, "alert instance already recorded", j.noisy[key].count)
 	}
 	st := j.noisy[key]
 	if !force && st.count >= maxNoisyCommentsPerTicket {
 		return j.withhold(key, "ticket comment ceiling reached", st.count)
+	}
+	// The report already describes a; only the others need naming.
+	var others []Alert
+	written := []Alert{a}
+	for _, m := range missing {
+		if m.Fingerprint != a.Fingerprint {
+			others = append(others, m)
+		}
+	}
+	if len(others) > 0 {
+		text += "\n\nAlso affected:\n" + instanceList(others, maxListedInstances)
+		written = append(written, others[:min(len(others), maxListedInstances)]...)
 	}
 	if _, err := j.commentOn(ctx, key, text); err != nil {
 		return "", err
@@ -628,42 +644,87 @@ func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, fingerpri
 	st.failed = true
 	st.count++
 	j.track(key, st)
-	j.rememberFailure(key, fingerprint)
+	j.rememberFailures(key, written)
 	return key, nil
 }
 
-// FailureRecorded reports whether this alert instance is present on its ticket.
-func (j *JiraClient) FailureRecorded(key IssueKey, fingerprint string) bool {
+// maxListedInstances keeps a wide batch inside Jira's text limit. Instances
+// past it are listed by the next notification.
+const maxListedInstances = 100
+
+// instances is every alert a stands for: itself and those collapsed into it.
+func instances(a Alert) []Alert { return append([]Alert{a}, a.Siblings...) }
+
+// listed is the instances a new ticket's description names.
+func listed(a Alert) []Alert {
+	return instances(a)[:1+min(len(a.Siblings), maxListedInstances)]
+}
+
+func instanceList(alerts []Alert, limit int) string {
+	var b strings.Builder
+	for _, one := range alerts[:min(len(alerts), limit)] {
+		fmt.Fprintf(&b, "\n- Fingerprint %s", one.Fingerprint)
+		for _, f := range [][2]string{{"pod", one.Labels["pod"]}, {"instance", one.Labels["instance"]}, {"started", one.StartsAt}} {
+			if f[1] != "" {
+				fmt.Fprintf(&b, ", %s %s", f[0], truncate(f[1], 100))
+			}
+		}
+	}
+	if more := len(alerts) - limit; more > 0 {
+		fmt.Fprintf(&b, "\n- and %d more", more)
+	}
+	return strings.TrimPrefix(b.String(), "\n")
+}
+
+// Unrecorded returns the instances of a that the ticket does not carry.
+func (j *JiraClient) Unrecorded(key IssueKey, a Alert) []Alert {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.hasFailureRecord(key, fingerprint)
+	return j.unrecorded(key, a)
 }
 
-func failureRecordKey(key IssueKey, fingerprint string) string {
-	return string(key) + "\x00" + fingerprint
+func (j *JiraClient) unrecorded(key IssueKey, a Alert) []Alert {
+	var missing []Alert
+	for _, one := range instances(a) {
+		if _, ok := j.failureRecords[failureRecordKey(key, one)]; !ok {
+			missing = append(missing, one)
+		}
+	}
+	return missing
 }
 
-func (j *JiraClient) hasFailureRecord(key IssueKey, fingerprint string) bool {
-	_, ok := j.failureRecords[failureRecordKey(key, fingerprint)]
-	return ok
+// failureRecordKey includes the start time, so an alert that resolved and fired
+// again is a new instance.
+func failureRecordKey(key IssueKey, a Alert) string {
+	return string(key) + "\x00" + a.Fingerprint + "\x00" + a.StartsAt
 }
 
-func (j *JiraClient) rememberFailure(key IssueKey, fingerprint string) {
+func (j *JiraClient) forgetFailures(key IssueKey) {
+	for entry := range j.failureRecords {
+		if strings.HasPrefix(entry, string(key)+"\x00") {
+			delete(j.failureRecords, entry)
+		}
+	}
+}
+
+func (j *JiraClient) rememberFailures(key IssueKey, alerts []Alert) {
 	if j.failureRecords == nil {
 		j.failureRecords = make(map[string]time.Time)
 	}
-	entry := failureRecordKey(key, fingerprint)
-	if _, ok := j.failureRecords[entry]; !ok && len(j.failureRecords) >= maxTrackedDedupKeys {
-		var oldest string
-		var oldestAt time.Time
-		for k, used := range j.failureRecords {
-			if oldest == "" || used.Before(oldestAt) {
-				oldest, oldestAt = k, used
+	for _, a := range alerts {
+		entry := failureRecordKey(key, a)
+		if _, ok := j.failureRecords[entry]; !ok && len(j.failureRecords) >= maxTrackedDedupKeys {
+			var oldest string
+			var oldestAt time.Time
+			for k, used := range j.failureRecords {
+				if oldest == "" || used.Before(oldestAt) {
+					oldest, oldestAt = k, used
+				}
 			}
+			delete(j.failureRecords, oldest)
 		}
-		delete(j.failureRecords, oldest)
+		j.failureRecords[entry] = j.now()
 	}
-	j.failureRecords[entry] = j.now()
 }
 
 // commentAnalysis posts a root-cause analysis under a header. An analysis that
@@ -688,7 +749,7 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 	if _, err := j.commentOn(ctx, key, header+rootCause); err != nil {
 		return "", err
 	}
-	st.analysis, st.hasAn, st.failed, st.analysed = h, true, false, true
+	st.analysis, st.hasAn, st.failed = h, true, false
 	st.count++
 	j.track(key, st)
 	return key, nil
@@ -730,12 +791,16 @@ func (j *JiraClient) create(ctx context.Context, a Alert, an Analysis) (IssueKey
 	if al := j.alertLabel(a); al != "" {
 		labels = append(labels, al)
 	}
+	description := an.RootCause
+	if an.Failed && len(a.Siblings) > 0 {
+		description += "\n\nAlso affected:\n" + instanceList(a.Siblings, maxListedInstances)
+	}
 	create := map[string]any{
 		"fields": map[string]any{
 			"project":     map[string]string{"key": j.projectKey},
 			"issuetype":   map[string]string{"name": j.issueType},
 			"summary":     "AI-SRE: " + a.Name(),
-			"description": adfDoc(an.RootCause),
+			"description": adfDoc(description),
 			"labels":      labels,
 		},
 	}
