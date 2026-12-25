@@ -17,7 +17,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `firing`, fingerprint unknown                  | Investigates, upserts a ticket, remembers `fingerprint → issue`                                |
 | `firing`, investigation fails                  | Upserts the ticket with the alert's facts and the reason; no patch, no PR                      |
-| `firing` after a failed investigation          | Investigates again; the same alert adds nothing new to its ticket                               |
+| `firing` after a failed investigation          | Investigates again; the same alert adds nothing new to its ticket                              |
 | Investigation succeeds after failing           | Comments the analysis on the same ticket                                                       |
 | `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`                       |
 | `firing`, same firing episode, ticket Done     | Forgets the mapping and investigates afresh; the upsert reopens the Done ticket                |
