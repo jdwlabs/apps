@@ -99,6 +99,7 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 	jctx, jcancel := context.WithTimeout(context.WithoutCancel(ctx), failureTicketTimeout)
 	defer jcancel()
 	issue, err := p.jira.Upsert(jctx, a, Analysis{RootCause: report, Failed: true, Noteworthy: growth != ""})
+	recorded := false
 	if err != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed for a failed investigation", "err", err)
@@ -109,9 +110,10 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		p.trackSiblings(a, issue, true)
 		p.markFailed(a)
 		p.outage.untold(unfiledSubject(a))
+		recorded = p.jira.FailureRecorded(issue, a.Fingerprint)
 	}
 
-	p.announceFailure(ctx, log, a, issue, reason)
+	p.announceFailure(ctx, log, a, issue, recorded, reason)
 }
 
 // markFailed makes the next firing investigate again instead of being skipped
@@ -225,9 +227,13 @@ func investigatorAlert(status string) Alert {
 	return Alert{Status: status, Labels: map[string]string{"alertname": investigatorNoticeName, "severity": "warning"}}
 }
 
-func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, reason string) {
+func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, recorded bool, reason string) {
 	subject := string(issue)
 	where := fmt.Sprintf("%s records the alert.", issue)
+	if issue != "" && !recorded {
+		subject = "unrecorded " + string(issue) + " " + a.Fingerprint
+		where = fmt.Sprintf("%s could not record this alert, so this message is the only record.", issue)
+	}
 	if issue == "" {
 		subject = unfiledSubject(a)
 		where = "No Jira ticket could be filed or updated, so this message is the only record until the alert notifies again."

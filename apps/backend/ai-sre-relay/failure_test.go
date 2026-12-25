@@ -377,7 +377,7 @@ func TestUnfiledAlertIsAnnouncedAgainAfterRecoveryOrResolve(t *testing.T) {
 	}
 }
 
-func TestFailureAddsNoCommentToAnAnalysedTicket(t *testing.T) {
+func TestFailureRecordsEachDistinctAlertOnAnAnalysedTicket(t *testing.T) {
 	r := newFailureRig(t)
 	down := r.holmes.err
 	r.holmes.err = nil
@@ -388,10 +388,72 @@ func TestFailureAddsNoCommentToAnAnalysedTicket(t *testing.T) {
 		r.holmes.err = nil
 		r.fire(t, named("fp"+strconv.Itoa(i+20), "ServerDown"))
 	}
+	failures := 0
 	for _, c := range r.jira.comments {
 		if strings.Contains(c, "investigation failed") {
-			t.Fatalf("failure commented on an analysed ticket: %v", r.jira.comments)
+			failures++
 		}
+	}
+	if failures != 3 {
+		t.Fatalf("failure comments = %d, want one for each distinct alert: %v", failures, r.jira.comments)
+	}
+}
+
+func TestFailedAlertJoiningTicketIsRecordedOnceWithoutExistingAnalysis(t *testing.T) {
+	r := newFailureRig(t)
+	first := named("fp-one", "PodCrash")
+	first.Labels["namespace"] = "one"
+	r.fire(t, first)
+
+	second := named("fp-two", "PodCrash")
+	second.Labels["namespace"] = "two"
+	r.fire(t, second)
+	r.fire(t, second)
+
+	if len(r.jira.creates) != 1 {
+		t.Fatalf("tickets = %d, want one shared ticket", len(r.jira.creates))
+	}
+	if len(r.jira.comments) != 1 || !strings.Contains(r.jira.comments[0], "Namespace: two") {
+		t.Fatalf("comments = %v, want one comment recording namespace two", r.jira.comments)
+	}
+}
+
+func TestFailedAlertJoiningAnalysedTicketIsRecordedOnce(t *testing.T) {
+	r := newFailureRig(t)
+	r.holmes.err = nil
+	first := named("fp-one", "PodCrash")
+	first.Labels["namespace"] = "one"
+	r.fire(t, first)
+
+	r.holmes.err = errors.New("Holmes is unavailable")
+	second := named("fp-two", "PodCrash")
+	second.Labels["namespace"] = "two"
+	r.fire(t, second)
+	r.fire(t, second)
+
+	if len(r.jira.creates) != 1 {
+		t.Fatalf("tickets = %d, want one shared ticket", len(r.jira.creates))
+	}
+	if len(r.jira.comments) != 1 || !strings.Contains(r.jira.comments[0], "Namespace: two") {
+		t.Fatalf("comments = %v, want one comment recording namespace two", r.jira.comments)
+	}
+}
+
+func TestUnrecordedAlertFallsBackToDiscordWithoutClaimingJiraRecordedIt(t *testing.T) {
+	r := newFailureRig(t)
+	first := named("fp-one", "PodCrash")
+	r.fire(t, first)
+	r.p.jira.(*JiraClient).noisy["OPS-1"] = noisyState{count: maxNoisyCommentsPerTicket}
+
+	second := named("fp-two", "PodCrash")
+	r.fire(t, second)
+	r.fire(t, second)
+
+	if len(r.jira.comments) != 0 {
+		t.Fatalf("comments = %v, want no comment past the ticket ceiling", r.jira.comments)
+	}
+	if len(r.discord.texts) != 2 || !strings.Contains(r.discord.texts[1], "could not record this alert") {
+		t.Fatalf("notices = %v, want one accurate fallback for the new alert", r.discord.texts)
 	}
 }
 
