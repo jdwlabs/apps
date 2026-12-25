@@ -654,6 +654,10 @@ func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, a Alert, 
 // past it are listed by the next notification.
 const maxListedInstances = 100
 
+// maxInstanceRunes bounds one listed line, so a full list fits both Jira's and
+// Discord's text limits however many labels the alerts carry.
+const maxInstanceRunes = 200
+
 // instances is every alert a stands for: itself and those collapsed into it.
 func instances(a Alert) []Alert { return append([]Alert{a}, a.Siblings...) }
 
@@ -665,16 +669,17 @@ func listed(a Alert) []Alert {
 func instanceList(alerts []Alert, limit int) string {
 	var b strings.Builder
 	for _, one := range alerts[:min(len(alerts), limit)] {
-		fmt.Fprintf(&b, "\n- Fingerprint %s", one.Fingerprint)
+		line := "- Fingerprint " + one.Fingerprint
 		// The labels are what tells a person which instance this is.
 		for _, name := range slices.Sorted(maps.Keys(one.Labels)) {
 			if name != "alertname" && name != "namespace" && name != "severity" {
-				fmt.Fprintf(&b, ", %s %s", name, truncate(one.Labels[name], 100))
+				line += ", " + name + " " + one.Labels[name]
 			}
 		}
 		if one.StartsAt != "" {
-			fmt.Fprintf(&b, ", started %s", one.StartsAt)
+			line += ", started " + one.StartsAt
 		}
+		b.WriteString("\n" + truncate(line, maxInstanceRunes))
 	}
 	if more := len(alerts) - limit; more > 0 {
 		fmt.Fprintf(&b, "\n- and %d more", more)

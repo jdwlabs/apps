@@ -104,11 +104,6 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed for a failed investigation", "err", err)
 		issue = ""
-		// A ticket written earlier still records a repeat, though it cannot be
-		// reached now. A grown value is not on it, so that is still announced.
-		if known := p.trackedIssue(a); known != "" && growth == "" && len(p.jira.Unrecorded(known, a)) == 0 {
-			issue, missing = known, nil
-		}
 	} else {
 		// A baseline moves only when the new value was written on the ticket.
 		p.remember(a, issue, growth == "")
@@ -123,13 +118,6 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 	}
 
 	p.announceFailure(ctx, log, a, issue, missing, reason)
-}
-
-// trackedIssue is the ticket this alert is already tied to, if any.
-func (p *Pipeline) trackedIssue(a Alert) IssueKey {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.active[a.Fingerprint].issue
 }
 
 // markFailed makes the next firing investigate again instead of being skipped
@@ -275,11 +263,11 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 			subjects = append(subjects, unfiledSubject(one))
 		}
 		if issue == "" {
-			where = "No Jira ticket could be filed or updated, so this message is the only record until the alert notifies again."
+			where = "No Jira ticket could be filed or updated, so this message may be the only record until the alert notifies again."
 		} else {
 			where = fmt.Sprintf("%s could not record this alert, so this message is the only record.", issue)
 		}
-		where += "\n\nNot recorded:\n" + instanceList(missing, maxNoticeInstances)
+		where += "\n\nAffected instances:\n" + instanceList(missing, maxNoticeInstances)
 	}
 	n := p.outage.failed(p.now(), subjects...)
 	untold := func() {
