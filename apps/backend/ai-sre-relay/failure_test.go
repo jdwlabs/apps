@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -562,5 +563,34 @@ func TestRefiredAlertIsRecordedAgain(t *testing.T) {
 	r.fire(t, a)
 	if len(r.jira.comments) != 1 {
 		t.Fatalf("comments = %v, want the new firing recorded once", r.jira.comments)
+	}
+}
+
+func TestInstancesPastTheNoticeCapAreNamedLater(t *testing.T) {
+	r := newFailureRig(t)
+	r.fire(t, named("fp-a", "PodCrash"))
+	r.jira.noComments = true
+
+	b := named("fp-00", "PodCrash")
+	for i := 1; i <= maxNoticeInstances; i++ {
+		b.Siblings = append(b.Siblings, named(fmt.Sprintf("fp-%02d", i), "PodCrash"))
+	}
+	for range 3 {
+		r.fire(t, b)
+	}
+	last := fmt.Sprintf("fp-%02d", maxNoticeInstances)
+	if count(r.discord.texts, last) != 1 || count(r.discord.texts, "fp-00") != 1 {
+		t.Fatalf("notices = %v, want every instance named once", r.discord.texts)
+	}
+}
+
+func TestRecordedRepeatDuringAJiraOutageIsNotCalledUnrecorded(t *testing.T) {
+	r := newFailureRig(t)
+	a := named("fp-a", "PodCrash")
+	r.fire(t, a)
+	r.jira.down = true
+	r.fire(t, a)
+	if count(r.discord.texts, "only record") != 0 {
+		t.Fatalf("notices = %v, want no claim that a recorded alert has no record", r.discord.texts)
 	}
 }
