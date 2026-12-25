@@ -63,7 +63,7 @@ func (f *fakeJira) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 	return f.key, nil
 }
 
-func (f *fakeJira) FailureRecorded(key IssueKey, _ string) bool { return key != "" }
+func (f *fakeJira) Unrecorded(IssueKey, Alert) []Alert { return nil }
 
 func (f *fakeJira) IsOpen(context.Context, IssueKey) (bool, error) {
 	f.refireOn = true
@@ -212,7 +212,7 @@ func (fakeJiraErr) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 	return "", errors.New("jira down")
 }
 
-func (fakeJiraErr) FailureRecorded(IssueKey, string) bool { return false }
+func (fakeJiraErr) Unrecorded(_ IssueKey, a Alert) []Alert { return []Alert{a} }
 
 func (fakeJiraErr) IsOpen(context.Context, IssueKey) (bool, error) {
 	return false, errors.New("jira down")

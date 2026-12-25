@@ -99,7 +99,7 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 	jctx, jcancel := context.WithTimeout(context.WithoutCancel(ctx), failureTicketTimeout)
 	defer jcancel()
 	issue, err := p.jira.Upsert(jctx, a, Analysis{RootCause: report, Failed: true, Noteworthy: growth != ""})
-	recorded := false
+	missing := instances(a)
 	if err != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed for a failed investigation", "err", err)
@@ -109,11 +109,15 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		p.remember(a, issue, growth == "")
 		p.trackSiblings(a, issue, true)
 		p.markFailed(a)
-		p.outage.untold(unfiledSubject(a))
-		recorded = p.jira.FailureRecorded(issue, a.Fingerprint)
+		missing = p.jira.Unrecorded(issue, a)
+		if len(missing) == 0 {
+			for _, one := range instances(a) {
+				p.outage.untold(unfiledSubject(one))
+			}
+		}
 	}
 
-	p.announceFailure(ctx, log, a, issue, recorded, reason)
+	p.announceFailure(ctx, log, a, issue, missing, reason)
 }
 
 // markFailed makes the next firing investigate again instead of being skipped
@@ -121,7 +125,7 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 func (p *Pipeline) markFailed(a Alert) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, one := range append([]Alert{a}, a.Siblings...) {
+	for _, one := range instances(a) {
 		if f, ok := p.active[one.Fingerprint]; ok {
 			f.failed = true
 			p.active[one.Fingerprint] = f
@@ -157,7 +161,7 @@ type failureNotices struct {
 // failed records one failure and says which notices it warrants. A new ticket
 // is always warranted: the direct Alertmanager route carries only critical
 // alerts, so for the rest this is how a person learns of it.
-func (o *outage) failed(now time.Time, subject string) failureNotices {
+func (o *outage) failed(now time.Time, subjects ...string) failureNotices {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.failing {
@@ -174,9 +178,11 @@ func (o *outage) failed(now time.Time, subject string) failureNotices {
 	if n.start || o.told == nil {
 		o.told = map[string]bool{}
 	}
-	if !o.told[subject] && len(o.told) < maxTrackedFirings {
-		o.told[subject] = true
-		n.alert = !n.start
+	for _, subject := range subjects {
+		if !o.told[subject] && len(o.told) < maxTrackedFirings {
+			o.told[subject] = true
+			n.alert = !n.start
+		}
 	}
 	return n
 }
@@ -198,8 +204,11 @@ func (o *outage) untold(subject string) {
 
 const unfiledPrefix = "unfiled "
 
-// unfiledSubject stands for an alert that has no ticket to name it by.
-func unfiledSubject(a Alert) string { return unfiledPrefix + a.Name() + " " + a.Namespace() }
+// unfiledSubject stands for an alert instance that no ticket records.
+func unfiledSubject(a Alert) string { return unfiledPrefix + a.Fingerprint }
+
+// maxNoticeInstances keeps a notice readable when a wide batch goes unrecorded.
+const maxNoticeInstances = 10
 
 // analysed forgets that a ticket was posted as failed, once it has an analysis.
 func (o *outage) analysed(issue IssueKey) {
@@ -214,7 +223,7 @@ func (o *outage) succeeded() (bool, int, time.Time) {
 	defer o.mu.Unlock()
 	announce := o.failing && o.announced
 	o.failing, o.announced = false, false
-	// A later episode of an alert that never got a ticket is news again.
+	// A later episode of an alert that no ticket records is news again.
 	for subject := range o.told {
 		if strings.HasPrefix(subject, unfiledPrefix) {
 			delete(o.told, subject)
@@ -227,18 +236,27 @@ func investigatorAlert(status string) Alert {
 	return Alert{Status: status, Labels: map[string]string{"alertname": investigatorNoticeName, "severity": "warning"}}
 }
 
-func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, recorded bool, reason string) {
-	subject := string(issue)
+func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, missing []Alert, reason string) {
+	subjects := []string{string(issue)}
 	where := fmt.Sprintf("%s records the alert.", issue)
-	if issue != "" && !recorded {
-		subject = "unrecorded " + string(issue) + " " + a.Fingerprint
-		where = fmt.Sprintf("%s could not record this alert, so this message is the only record.", issue)
+	if len(missing) > 0 {
+		subjects = subjects[:0]
+		for _, one := range missing {
+			subjects = append(subjects, unfiledSubject(one))
+		}
+		if issue == "" {
+			where = "No Jira ticket could be filed or updated, so this message is the only record until the alert notifies again."
+		} else {
+			where = fmt.Sprintf("%s could not record this alert, so this message is the only record.", issue)
+		}
+		where += "\n\nNot recorded:\n" + instanceList(missing, maxNoticeInstances)
 	}
-	if issue == "" {
-		subject = unfiledSubject(a)
-		where = "No Jira ticket could be filed or updated, so this message is the only record until the alert notifies again."
+	n := p.outage.failed(p.now(), subjects...)
+	untold := func() {
+		for _, subject := range subjects {
+			p.outage.untold(subject)
+		}
 	}
-	n := p.outage.failed(p.now(), subject)
 
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureNoticeTimeout)
 	defer cancel()
@@ -254,7 +272,7 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 			"⚠️ Investigations started failing: %s. Affected: %s. %s\n\nAlerts keep getting tickets; further failures are summarised at most every %s.",
 			reason, a.Name(), where, outageNoticeInterval), issue) {
 			p.outage.unsent(n)
-			p.outage.untold(subject)
+			untold()
 		}
 		return
 	}
@@ -265,7 +283,7 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 		}
 	}
 	if n.alert && !send(a, fmt.Sprintf("⚠️ Investigation failed: %s. %s", reason, where), issue) {
-		p.outage.untold(subject)
+		untold()
 	}
 }
 

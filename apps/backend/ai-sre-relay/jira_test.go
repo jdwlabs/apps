@@ -168,7 +168,7 @@ func TestFailedAlertReopenExplainsItselfEvenWhenAlreadyRecorded(t *testing.T) {
 	j := NewJiraClient(srv.URL, "e@x", "tok", "JDWLABS", "Task", srv.Client())
 	a := Alert{Fingerprint: "fp1", Labels: map[string]string{"alertname": "PodCrash"}}
 	j.rememberKnown(j.label(a), "JDWLABS-107")
-	j.rememberFailure("JDWLABS-107", a.Fingerprint)
+	j.rememberFailures("JDWLABS-107", []Alert{a})
 
 	key, err := j.Upsert(context.Background(), a, Analysis{Failed: true, RootCause: "Holmes is down"})
 	if err != nil || key != "JDWLABS-107" {
@@ -177,7 +177,7 @@ func TestFailedAlertReopenExplainsItselfEvenWhenAlreadyRecorded(t *testing.T) {
 	if transition != "reopened" || !strings.Contains(comment, "reopening") {
 		t.Fatalf("transition=%q comment=%q, want one explanation for the reopen", transition, comment)
 	}
-	if !j.FailureRecorded(key, a.Fingerprint) {
+	if len(j.Unrecorded(key, a)) != 0 {
 		t.Fatal("the successful reopen comment was not recorded")
 	}
 }
@@ -862,5 +862,50 @@ func TestJiraWithheldCommentsAreCounted(t *testing.T) {
 	}
 	if got := c.commentsSuppressed.Load(); posted != 1 || got != 4 {
 		t.Fatalf("posted=%d suppressed=%d, want 1 and 4", posted, got)
+	}
+}
+
+func TestReopenWhoseCommentFailedIsWrittenOnRetry(t *testing.T) {
+	done, failComment, comments := true, true, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Query().Get("fields") == "status":
+			category := "new"
+			if done {
+				category = "done"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"fields": map[string]any{
+				"status": map[string]any{"statusCategory": map[string]any{"key": category}},
+			}})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/transitions"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"transitions": []map[string]any{
+				{"id": "11", "to": map[string]any{"statusCategory": map[string]any{"key": "new"}}},
+			}})
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/transitions"):
+			done = false
+			w.WriteHeader(http.StatusNoContent)
+		case strings.HasSuffix(r.URL.Path, "/comment") && failComment:
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasSuffix(r.URL.Path, "/comment"):
+			comments++
+			w.WriteHeader(http.StatusCreated)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	j := NewJiraClient(srv.URL, "e@x", "tok", "JDWLABS", "Task", srv.Client())
+	a := Alert{Fingerprint: "fp1", Labels: map[string]string{"alertname": "PodCrash"}}
+	an := Analysis{Failed: true, RootCause: "Holmes is down"}
+	j.rememberKnown(j.label(a), "JDWLABS-107")
+	j.rememberFailures("JDWLABS-107", []Alert{a})
+
+	if _, err := j.Upsert(context.Background(), a, an); err == nil {
+		t.Fatal("want the failed comment reported")
+	}
+	failComment = false
+	if _, err := j.Upsert(context.Background(), a, an); err != nil || comments != 1 {
+		t.Fatalf("comments = %d, err = %v, want the retry to write", comments, err)
 	}
 }
