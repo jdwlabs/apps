@@ -17,7 +17,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `firing`, fingerprint unknown                  | Investigates, upserts a ticket, remembers `fingerprint → issue`                                |
 | `firing`, investigation fails                  | Upserts the ticket with the alert's facts and the reason; no patch, no PR                      |
-| `firing` after a failed investigation          | Investigates again; a further failure adds no ticket and no comment                            |
+| `firing` after a failed investigation          | Investigates again; the same alert adds nothing new to its ticket                               |
 | Investigation succeeds after failing           | Comments the analysis on the same ticket                                                       |
 | `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`                       |
 | `firing`, same firing episode, ticket Done     | Forgets the mapping and investigates afresh; the upsert reopens the Done ticket                |
@@ -51,14 +51,15 @@ A connection error, timeout, HTTP error or unusable answer still files or
 updates the ticket, under the same labels, dedup, data-loss and close rules.
 The reason comes from a fixed list; the raw error stays in the log. The ticket
 work has its own 60s budget, since the investigation may have used the whole
-per-alert deadline. A ticket is told once that it has no analysis, except that
-a grown data-loss value or a reopen is always written, and a ticket that
-already has an analysis gets no other failure comment.
+per-alert deadline. Each alert instance on a ticket is written to it once,
+including one that joins a ticket that already has an analysis. A grown
+data-loss value or a reopen is always written. Past the ticket's comment ceiling
+a new instance is not written, and Discord says so instead.
 
 Discord gets one notice when investigations start failing, then at most one
 summary with a count per 6h, and one when they succeed again. Each further
-ticket is also posted once, because only critical alerts reach a person by
-another route. After a recovery, a new start notice is posted once 30 minutes
+ticket is also posted once, as is each instance its ticket could not record,
+because only critical alerts reach a person by another route. After a recovery, a new start notice is posted once 30 minutes
 have passed since the last start or summary; earlier failures are only
 counted. Summaries and recovery are
 sent by the next investigation, not by a timer.
@@ -87,8 +88,8 @@ does the same lookup before giving up. Neither direction is stranded by a
 restart.
 
 A restart also forgets the failure notices' state, so a still-failing
-investigator is announced again and each failing ticket may get one more
-comment. Investigations queued or running past the 25s shutdown drain are lost
+investigator is announced again and each failing alert instance may get one
+more comment. Investigations queued or running past the 25s shutdown drain are lost
 without a ticket until Alertmanager next notifies.
 
 What a restart does lose is a close already _pending_: the resolve time that
