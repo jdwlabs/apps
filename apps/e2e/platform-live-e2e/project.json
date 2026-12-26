@@ -52,6 +52,13 @@
         "command": "playwright test --config apps/e2e/platform-live-e2e/playwright.config.ts --project api-gate"
       }
     },
+    "parity": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "playwright test --config apps/e2e/platform-live-e2e/playwright.config.ts --project parity"
+      }
+    },
     "build-image": {
       "dependsOn": [],
       "executor": "nx:run-commands",

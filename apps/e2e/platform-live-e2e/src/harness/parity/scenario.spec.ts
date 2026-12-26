@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { createApiClients } from '../clients';
+import { compare, renderReport } from './compare';
+import { runScenario, type Side } from './scenario';
+
+const token = (iss: string) =>
+  `h.${Buffer.from(JSON.stringify({ iss, user_id: 1 })).toString('base64url')}.s`;
+
+type Tamper = (method: string, path: string, body: unknown) => unknown;
+
+// Just enough of a backend for the scenario to walk every step.
+function side(
+  label: Side['label'],
+  {
+    tamper = (_m, _p, body) => body,
+    iss = 'http://localhost:8080',
+    offset = label === 'go' ? 500 : 100,
+  }: { tamper?: Tamper; iss?: string; offset?: number } = {},
+) {
+  const sent: string[] = [];
+  let id = offset;
+  const fetch = async (request: Request): Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    const route = `${request.method} ${pathname}`;
+    sent.push(route);
+    if (request.method === 'DELETE') {
+      return new Response(null, { status: 204 });
+    }
+    if (request.method === 'GET' && pathname.endsWith('/icon')) {
+      return new Response('same bytes', {
+        headers: { 'content-type': 'image/png' },
+      });
+    }
+    let body: unknown;
+    if (pathname === '/auth/authenticate') {
+      body = { jwtToken: token(iss) };
+    } else if (/^GET \/api\/(users|roles|profiles)$/.test(route)) {
+      body = [];
+    } else {
+      id += 1;
+      body = { id, createdTime: String(id), addresses: [{ id }] };
+    }
+    return Response.json(tamper(request.method, pathname, body));
+  };
+  const value: Side = {
+    label,
+    clients: (bearer) =>
+      createApiClients(fetch, 'http://backend.local', bearer),
+  };
+  return { side: value, sent };
+}
+
+const input = {
+  runId: 'r1',
+  admin: { emailAddress: 'admin@example.com', password: 'x' },
+  password: 'Secret1!x',
+};
+
+function contractOperationIds(): string[] {
+  const root = join(__dirname, '../../../../../..');
+  return ['identity-service', 'profile-service'].flatMap((name) => {
+    const doc = parse(
+      readFileSync(
+        join(
+          root,
+          `apps/backend/usersrole/docs/contracts/${name}.openapi.yaml`,
+        ),
+        'utf8',
+      ),
+    );
+    return Object.values(
+      doc.paths as Record<string, Record<string, { operationId?: string }>>,
+    ).flatMap((methods) =>
+      Object.values(methods).flatMap((op) =>
+        op?.operationId ? [op.operationId] : [],
+      ),
+    );
+  });
+}
+
+describe('parity scenario', () => {
+  it('issues every contract operation', async () => {
+    const results = await runScenario(side('jvm').side, input);
+    const issued = new Set(results.map((r) => r.operationId));
+    expect([...issued].sort()).toEqual(contractOperationIds().sort());
+    expect(issued.size).toBe(33);
+  });
+
+  it('matches two backends that differ only in ids, times and names', async () => {
+    const rows = compare(
+      await runScenario(side('jvm').side, input),
+      await runScenario(side('go').side, input),
+    );
+    expect(rows.filter((r) => r.verdict !== 'same')).toEqual([]);
+  });
+
+  it('goes red on an injected response difference', async () => {
+    const drifted = side('go', {
+      tamper: (method, path, body) =>
+        method === 'PUT' && /\/api\/roles\/\d+$/.test(path)
+          ? { ...(body as object), status: 'INJECTED' }
+          : body,
+    });
+    const rows = compare(
+      await runScenario(side('jvm').side, input),
+      await runScenario(drifted.side, input),
+    );
+    expect(
+      rows.filter((r) => r.verdict === 'different').map((r) => r.step),
+    ).toEqual(['update the role']);
+    expect(renderReport(rows)).toContain('32/33 operations match');
+    expect(renderReport(rows)).toContain('INJECTED');
+  });
+
+  it('creates nothing when the backend issues prd tokens', async () => {
+    const prd = side('jvm', {
+      iss: 'https://usersrole.prd.jdwlabs.com:443',
+    });
+    await expect(runScenario(prd.side, input)).rejects.toThrow(/prd tokens/);
+    expect(prd.sent).toEqual(['POST /auth/authenticate']);
+  });
+});
