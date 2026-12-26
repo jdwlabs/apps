@@ -16,7 +16,7 @@ import (
 
 type stubTenants map[string]tenantBrand
 
-func (s stubTenants) TenantOf(_ context.Context, a Alert) (tenantBrand, bool) {
+func (s stubTenants) TenantOf(a Alert) (tenantBrand, bool) {
 	b, ok := s[a.Labels["tenant"]]
 	return b, ok
 }
@@ -26,9 +26,10 @@ var redTenant = stubTenants{"jdwillmsen": {Name: "jdwillmsen", Color: 0xDC2626}}
 // tenantRepo serves the contents API for a set of tenant.yaml files and counts
 // the listings, which happen once per load.
 type tenantRepo struct {
-	files map[string]string
-	lists atomic.Int64
-	down  atomic.Bool
+	files   map[string]string
+	missing string // a tenant directory with no tenant.yaml
+	lists   atomic.Int64
+	down    atomic.Bool
 }
 
 func (r *tenantRepo) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -50,7 +51,7 @@ func (r *tenantRepo) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	name := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, root+"/"), "/tenant.yaml")
 	body, ok := r.files[name]
-	if !ok {
+	if !ok || name == r.missing {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -65,6 +66,13 @@ func newTestDirectory(t *testing.T, r *tenantRepo) (*tenantDirectory, *time.Time
 	d := newTenantDirectory(NewGitHubClient(srv.URL, StaticGitHubToken("t"), nil, nil, nil, srv.Client()), "o/platform")
 	d.now = func() time.Time { return clock }
 	return d, &clock
+}
+
+// loaded runs any due load to completion, then answers from it.
+func loaded(d *tenantDirectory, a Alert) (tenantBrand, bool) {
+	d.refresh()
+	d.inflight.Wait()
+	return d.TenantOf(a)
 }
 
 func labelled(kv ...string) Alert {
@@ -95,12 +103,12 @@ func TestTenantOf(t *testing.T) {
 		{"neither", labelled(), ""},
 	}
 	for _, tc := range cases {
-		b, ok := d.TenantOf(context.Background(), tc.a)
+		b, ok := loaded(d, tc.a)
 		if b.Name != tc.want || ok != (tc.want != "") {
 			t.Errorf("%s: got %q ok=%v, want %q", tc.name, b.Name, ok, tc.want)
 		}
 	}
-	if b, _ := d.TenantOf(context.Background(), labelled("tenant", "jdwillmsen")); b.Hex() != "#dc2626" {
+	if b, _ := loaded(d, labelled("tenant", "jdwillmsen")); b.Hex() != "#dc2626" {
 		t.Errorf("color = %s", b.Hex())
 	}
 }
@@ -109,7 +117,7 @@ func TestTenantDirectoryRefreshesAndKeepsLastKnown(t *testing.T) {
 	r := &tenantRepo{files: map[string]string{"a": "name: a\nbrandColor: \"#000001\"\n"}}
 	d, clock := newTestDirectory(t, r)
 	color := func() int {
-		b, _ := d.TenantOf(context.Background(), labelled("tenant", "a"))
+		b, _ := loaded(d, labelled("tenant", "a"))
 		return b.Color
 	}
 
@@ -140,6 +148,51 @@ func TestTenantDirectoryRefreshesAndKeepsLastKnown(t *testing.T) {
 	*clock = clock.Add(tenantRefresh)
 	if color() != 2 {
 		t.Fatal("a failed refresh dropped the last known color")
+	}
+}
+
+func TestTenantOfNeverWaitsForALoad(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	d := newTenantDirectory(NewGitHubClient(srv.URL, StaticGitHubToken("t"), nil, nil, nil, srv.Client()), "o/platform")
+
+	answered := make(chan bool)
+	go func() {
+		_, first := d.TenantOf(labelled("tenant", "a"))
+		_, second := d.TenantOf(labelled("tenant", "a"))
+		answered <- first || second
+	}()
+	select {
+	case ok := <-answered:
+		if ok {
+			t.Error("a tenant was known before any load finished")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("TenantOf waited for the load")
+	}
+	close(release)
+	d.inflight.Wait()
+}
+
+func TestTenantDirectorySkipsBadEntries(t *testing.T) {
+	d, _ := newTestDirectory(t, &tenantRepo{
+		files: map[string]string{
+			"good":   "name: good\nbrandColor: \"#000001\"\n",
+			"broken": "name: [\n",
+			"spaced": "name: two words\nbrandColor: \"#000002\"\nnamespaces:\n  - name: spaced-prd\n",
+			"nofile": "",
+		},
+		missing: "nofile",
+	})
+	if b, ok := loaded(d, labelled("tenant", "good")); !ok || b.Color != 1 {
+		t.Errorf("good tenant lost to its neighbours: %+v ok=%v", b, ok)
+	}
+	if b, ok := loaded(d, labelled("namespace", "spaced-prd")); ok {
+		t.Errorf("a name Jira would refuse as a label was accepted: %q", b.Name)
 	}
 }
 
@@ -192,7 +245,7 @@ func TestTenantTagCountsTowardDiscordTotal(t *testing.T) {
 	patch := &Patch{Rationale: strings.Repeat("r", 2000)}
 	a := labelled("tenant", "jdwillmsen", "namespace", strings.Repeat("n", 2000), "severity", "critical")
 	total := 0
-	for _, e := range d.buildEmbeds(context.Background(), a, Analysis{RootCause: strings.Repeat("long line\n", 900)}, "OPS-7", &pr, patch) {
+	for _, e := range d.buildEmbeds(a, Analysis{RootCause: strings.Repeat("long line\n", 900)}, "OPS-7", &pr, patch) {
 		total += embedChars(e)
 	}
 	if total > maxEmbedTotal {

@@ -822,7 +822,7 @@ func (j *JiraClient) create(ctx context.Context, a Alert, an Analysis) (IssueKey
 	}
 	description := adfDoc(an.RootCause)
 	if j.tenants != nil {
-		if b, ok := j.tenants.TenantOf(ctx, a); ok {
+		if b, ok := j.tenants.TenantOf(a); ok {
 			// Jira labels have no color, so the label makes a tenant's tickets
 			// searchable and the first line of the description shows the color.
 			labels = append(labels, "tenant-"+b.Name)
