@@ -203,7 +203,7 @@ overrides:
   piscina@<5.2.0: ^5.2.0
   postcss@<8.5.18: ^8.5.18
   qs@<6.15.2: ^6.15.2
-  systeminformation@<5.31.6: ^5.31.6
+  systeminformation@<5.31.6: ^6.0.0
   tmp@<0.2.6: ^0.2.7
   undici@<6.27.0: ^8.0.0
   undici@7: ^8.9.0
