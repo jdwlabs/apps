@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { APIRequestContext } from '@playwright/test';
 import { requestFetch } from './request-fetch';
@@ -74,6 +75,26 @@ describe('requestFetch', () => {
     );
     expect(response.status).toBe(204);
     expect(response.body).toBeNull();
+  });
+
+  it('keeps the bearer token out of a connection error', async () => {
+    const context = {
+      fetch: async () => {
+        throw new Error(
+          'apiRequestContext.fetch: connect ECONNREFUSED\nCall log:\n  - authorization: Bearer head.claims.sig\n',
+        );
+      },
+    } as unknown as APIRequestContext;
+    const error: Error = await requestFetch(context)(
+      new Request('https://h/x'),
+    ).then(
+      () => {
+        throw new Error('resolved');
+      },
+      (e) => e,
+    );
+    expect(error.message).toContain('ECONNREFUSED');
+    expect(inspect(error)).not.toContain('head.claims.sig');
   });
 
   it('passes binary bodies through byte for byte', async () => {
