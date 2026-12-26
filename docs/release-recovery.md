@@ -63,4 +63,7 @@ and `matrix` from the already-completed `release` job's outputs, so it
 re-runs against the same released commit and project set without re-triggering
 `nx release`. Verified safe to re-run: the `build-image` and
 `update-description` targets and the `bump-app-version` chart bump are all safe
-to repeat against the same version.
+to repeat against the same version. Once a newer version of the project is deployed,
+the chart bump refuses the older one and the job fails, on a re-run and in
+`deliver-backfill.yml` alike. The image is already published by then; to publish
+an older image without that failure, backfill it with `skip-update-app`.
