@@ -59,6 +59,13 @@
         "command": "playwright test --config apps/e2e/platform-live-e2e/playwright.config.ts --project parity"
       }
     },
+    "load": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "playwright test --config apps/e2e/platform-live-e2e/playwright.config.ts --project load"
+      }
+    },
     "build-image": {
       "dependsOn": [],
       "executor": "nx:run-commands",
