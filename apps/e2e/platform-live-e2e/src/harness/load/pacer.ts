@@ -16,6 +16,13 @@ export interface Sample {
   readonly latencyMs: number;
 }
 
+// Named before it is sent, so a request that rejects is still attributed.
+export interface Read {
+  readonly operation: string;
+  // Resolves to whether the answer was a success.
+  send(): Promise<boolean>;
+}
+
 export interface PaceResult {
   readonly planned: number;
   readonly dropped: number;
@@ -37,7 +44,7 @@ function failing(samples: readonly Sample[], options: PaceOptions): boolean {
 // the in-flight cap, and what could not be sent is counted rather than queued.
 export async function pace(
   options: PaceOptions,
-  send: (i: number) => Promise<{ operation: string; ok: boolean }>,
+  read: (i: number) => Read,
   deps: PacerDeps,
 ): Promise<PaceResult> {
   const planned = Math.floor((options.rps * options.durationMs) / 1000);
@@ -64,10 +71,11 @@ export async function pace(
       continue;
     }
     const sentAt = deps.now();
-    const request = send(i)
-      .catch(() => ({ operation: 'request', ok: false }))
-      .then((outcome) => {
-        samples.push({ ...outcome, latencyMs: deps.now() - sentAt });
+    const { operation, send } = read(i);
+    const request = send()
+      .catch(() => false)
+      .then((ok) => {
+        samples.push({ operation, ok, latencyMs: deps.now() - sentAt });
         inFlight.delete(request);
       });
     inFlight.add(request);

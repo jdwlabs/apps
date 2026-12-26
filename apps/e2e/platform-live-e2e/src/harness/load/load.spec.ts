@@ -45,10 +45,13 @@ describe('pace', () => {
     const sentAt: number[] = [];
     const result = await pace(
       { rps: 10, durationMs: 2000, maxInFlight: 4, abortErrorRate: 0.5 },
-      async () => {
-        sentAt.push(time.now());
-        return { operation: 'read', ok: true };
-      },
+      () => ({
+        operation: 'read',
+        send: async () => {
+          sentAt.push(time.now());
+          return true;
+        },
+      }),
       time,
     );
     expect(result).toMatchObject({ planned: 20, dropped: 0 });
@@ -64,10 +67,13 @@ describe('pace', () => {
     const time = clock();
     const running = pace(
       { rps: 10, durationMs: 1000, maxInFlight: 2, abortErrorRate: 0.5 },
-      async () => {
-        await stuck;
-        return { operation: 'read', ok: true };
-      },
+      () => ({
+        operation: 'read',
+        send: async () => {
+          await stuck;
+          return true;
+        },
+      }),
       { now: time.now, sleep: async (ms) => time.sleep(ms) },
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -82,7 +88,7 @@ describe('pace abort', () => {
   const run = (ok: (i: number) => boolean, abortErrorRate = 0.5) =>
     pace(
       { rps: 10, durationMs: 60_000, maxInFlight: 4, abortErrorRate },
-      async (i) => ({ operation: 'read', ok: ok(i) }),
+      (i) => ({ operation: 'read', send: async () => ok(i) }),
       clock(),
     );
 
@@ -103,6 +109,26 @@ describe('pace abort', () => {
       loadConfig(non, { ...env, E2E_LOAD_ABORT_ERROR_RATE: '0.2' })
         .abortErrorRate,
     ).toBe(0.2);
+  });
+});
+
+describe('pace failures', () => {
+  it('records which read was rejected', async () => {
+    const result = await pace(
+      { rps: 10, durationMs: 200, maxInFlight: 4, abortErrorRate: 0.5 },
+      (i) => ({
+        operation: i === 0 ? 'getUserById' : 'getProfileByUserId',
+        send: async () => {
+          if (i === 1) throw new Error('socket hang up');
+          return true;
+        },
+      }),
+      clock(),
+    );
+    expect(result.samples).toEqual([
+      expect.objectContaining({ operation: 'getUserById', ok: true }),
+      expect.objectContaining({ operation: 'getProfileByUserId', ok: false }),
+    ]);
   });
 });
 

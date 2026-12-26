@@ -1,7 +1,7 @@
 import { createApiClients, login } from '../../harness/clients';
 import { expect, test } from '../../harness/fixtures';
 import { loadConfig } from '../../harness/load/config';
-import { pace } from '../../harness/load/pacer';
+import { pace, type Read } from '../../harness/load/pacer';
 import { summarise } from '../../harness/load/summary';
 import { requestFetch } from '../../harness/request-fetch';
 import { seededCredentials } from '../../harness/test-users';
@@ -32,26 +32,28 @@ test('the gate reads hold up at the requested rate', async ({
     throw new Error(`Reading the seeded user: HTTP ${self.response.status}`);
   }
   const path = { params: { path: { userId } } };
-  const reads = [
-    async () => ({
+  const reads: readonly Read[] = [
+    {
       operation: 'getUserById',
-      ok: (await asUser.identity.GET('/api/users/{userId}', path)).response.ok,
-    }),
-    async () => ({
+      send: async () =>
+        (await asUser.identity.GET('/api/users/{userId}', path)).response.ok,
+    },
+    {
       operation: 'getUserByEmailAddress',
-      ok: (
-        await asUser.identity.GET('/api/users/email/{emailAddress}', byEmail)
-      ).response.ok,
-    }),
-    async () => ({
+      send: async () =>
+        (await asUser.identity.GET('/api/users/email/{emailAddress}', byEmail))
+          .response.ok,
+    },
+    {
       operation: 'getProfileByUserId',
-      ok: (await asUser.profile.GET('/api/profiles/by-user/{userId}', path))
-        .response.ok,
-    }),
+      send: async () =>
+        (await asUser.profile.GET('/api/profiles/by-user/{userId}', path))
+          .response.ok,
+    },
   ];
 
   const summary = summarise(
-    await pace(config, (i) => reads[i % reads.length](), {
+    await pace(config, (i) => reads[i % reads.length], {
       now: () => performance.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     }),
