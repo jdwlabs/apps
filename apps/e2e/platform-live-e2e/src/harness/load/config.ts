@@ -8,6 +8,7 @@ export interface LoadConfig {
   readonly durationMs: number;
   readonly maxInFlight: number;
   readonly maxErrorRate: number;
+  readonly abortErrorRate: number;
 }
 
 function number(
@@ -49,6 +50,12 @@ export function loadConfig(
       'E2E_LOAD_MAX_ERROR_RATE',
       { min: 0, max: 1 },
       0.01,
+    ),
+    abortErrorRate: number(
+      env,
+      'E2E_LOAD_ABORT_ERROR_RATE',
+      { min: 0, max: 1 },
+      0.5,
     ),
   };
 }

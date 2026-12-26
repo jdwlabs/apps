@@ -7,6 +7,7 @@ export interface PaceOptions {
   readonly rps: number;
   readonly durationMs: number;
   readonly maxInFlight: number;
+  readonly abortErrorRate: number;
 }
 
 export interface Sample {
@@ -18,7 +19,18 @@ export interface Sample {
 export interface PaceResult {
   readonly planned: number;
   readonly dropped: number;
+  readonly aborted: boolean;
   readonly samples: readonly Sample[];
+}
+
+// Errors are sustained when they are over the threshold across the last five
+// seconds of answers, or the last 20 at low rates, so one blip does not stop a
+// run.
+function failing(samples: readonly Sample[], options: PaceOptions): boolean {
+  const window = Math.max(20, Math.ceil(options.rps * 5));
+  if (samples.length < window) return false;
+  const errors = samples.slice(-window).filter((s) => !s.ok).length;
+  return errors / window > options.abortErrorRate;
 }
 
 // Fixed-rate schedule: a slow server does not slow the arrivals down, it fills
@@ -33,9 +45,15 @@ export async function pace(
   const samples: Sample[] = [];
   const inFlight = new Set<Promise<void>>();
   let dropped = 0;
+  let aborted = false;
   for (let i = 0; i < planned; i++) {
     const wait = start + (i * 1000) / options.rps - deps.now();
     if (wait > 0) await deps.sleep(wait);
+    // Stops piling requests onto a backend that is already failing them.
+    if (failing(samples, options)) {
+      aborted = true;
+      break;
+    }
     // A generator that fell behind stops at the deadline instead of bursting.
     if (deps.now() - start >= options.durationMs) {
       dropped += planned - i;
@@ -55,5 +73,5 @@ export async function pace(
     inFlight.add(request);
   }
   await Promise.all(inFlight);
-  return { planned, dropped, samples };
+  return { planned, dropped, aborted, samples };
 }
