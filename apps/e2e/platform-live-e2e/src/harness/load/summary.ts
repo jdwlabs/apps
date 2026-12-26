@@ -41,6 +41,11 @@ export function summarise(result: PaceResult, config: LoadConfig): LoadSummary {
   const errorRate =
     sent === 0 ? 1 : result.samples.filter((s) => !s.ok).length / sent;
   const failures: string[] = [];
+  if (result.aborted) {
+    failures.push(
+      `aborted after ${sent} requests: errors stayed over ${config.abortErrorRate}`,
+    );
+  }
   if (errorRate > config.maxErrorRate) {
     failures.push(
       `error rate ${errorRate.toFixed(3)} is over ${config.maxErrorRate}`,

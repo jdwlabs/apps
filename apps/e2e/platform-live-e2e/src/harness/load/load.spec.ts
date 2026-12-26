@@ -44,7 +44,7 @@ describe('pace', () => {
     const time = clock();
     const sentAt: number[] = [];
     const result = await pace(
-      { rps: 10, durationMs: 2000, maxInFlight: 4 },
+      { rps: 10, durationMs: 2000, maxInFlight: 4, abortErrorRate: 0.5 },
       async () => {
         sentAt.push(time.now());
         return { operation: 'read', ok: true };
@@ -63,7 +63,7 @@ describe('pace', () => {
     });
     const time = clock();
     const running = pace(
-      { rps: 10, durationMs: 1000, maxInFlight: 2 },
+      { rps: 10, durationMs: 1000, maxInFlight: 2, abortErrorRate: 0.5 },
       async () => {
         await stuck;
         return { operation: 'read', ok: true };
@@ -78,13 +78,42 @@ describe('pace', () => {
   });
 });
 
+describe('pace abort', () => {
+  const run = (ok: (i: number) => boolean, abortErrorRate = 0.5) =>
+    pace(
+      { rps: 10, durationMs: 60_000, maxInFlight: 4, abortErrorRate },
+      async (i) => ({ operation: 'read', ok: ok(i) }),
+      clock(),
+    );
+
+  it('stops once errors are sustained', async () => {
+    const result = await run(() => false);
+    expect(result.aborted).toBe(true);
+    expect(result.samples.length).toBeLessThan(60);
+    expect(summarise(result, loadConfig(non, env)).failures).toContainEqual(
+      expect.stringContaining('aborted'),
+    );
+  });
+
+  it('rides out a burst and honours the configured threshold', async () => {
+    const burst = await run((i) => i < 100 || i >= 120);
+    expect(burst).toMatchObject({ aborted: false, planned: 600 });
+    expect((await run((i) => i % 5 !== 0, 0.1)).aborted).toBe(true);
+    expect(
+      loadConfig(non, { ...env, E2E_LOAD_ABORT_ERROR_RATE: '0.2' })
+        .abortErrorRate,
+    ).toBe(0.2);
+  });
+});
+
 describe('summarise', () => {
   const config = loadConfig(non, env);
   const sample = (ok: boolean) => ({ operation: 'read', ok, latencyMs: 5 });
 
   it('passes a clean run and fails on errors, drops or silence', () => {
     const run = (samples: ReturnType<typeof sample>[], dropped = 0) =>
-      summarise({ planned: 20, dropped, samples }, config).failures;
+      summarise({ planned: 20, dropped, aborted: false, samples }, config)
+        .failures;
     expect(run(Array(20).fill(sample(true)))).toEqual([]);
     expect(run([...Array(19).fill(sample(true)), sample(false)])).toEqual([
       expect.stringContaining('error rate'),
