@@ -65,6 +65,10 @@ func (f *fakeJira) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 
 func (f *fakeJira) Unrecorded(IssueKey, Alert) []Alert { return nil }
 
+func (f *fakeJira) NoteSiblings(context.Context, IssueKey, []Alert) ([]Alert, []Alert, error) {
+	return nil, nil, nil
+}
+
 func (f *fakeJira) IsOpen(context.Context, IssueKey) (bool, error) {
 	f.refireOn = true
 	if f.onIsOpen != nil {
@@ -220,6 +224,10 @@ func (fakeJiraErr) IsOpen(context.Context, IssueKey) (bool, error) {
 
 func (fakeJiraErr) NoteRefire(context.Context, IssueKey, int) error {
 	return errors.New("jira down")
+}
+
+func (fakeJiraErr) NoteSiblings(_ context.Context, _ IssueKey, a []Alert) ([]Alert, []Alert, error) {
+	return nil, a, errors.New("jira down")
 }
 
 func (fakeJiraErr) NoteDataLossResolved(context.Context, IssueKey, time.Time) error {
