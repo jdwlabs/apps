@@ -14,8 +14,9 @@ Live API gate for the jdwlabs platform: Playwright `api-gate` suite exercising e
 
 ## On demand: parity and load
 
-Both refuse prd and run only with `--project` given as the last arguments:
+Both refuse prd. The entrypoint selects `api-gate`, and a second `--project` adds to it rather than replacing it, so override the entrypoint:
 
-    ... jdwlabs/platform-e2e-api:<version> --project parity
+    docker run ... --entrypoint npx jdwlabs/platform-e2e-api:<version> \
+      playwright test --config playwright.config.ts --project parity
 
 `parity` issues every contract operation to the JVM and the Go services and fails on any difference outside the declared ones. It needs the admin account and `E2E_PARITY_JVM_URL`, `E2E_PARITY_GO_IDENTITY_URL`, `E2E_PARITY_GO_PROFILE_URL`, and writes `parity.md`. `load` paces read-only gate requests; it needs `E2E_LOAD_RPS` (max 50) and `E2E_LOAD_DURATION_SECONDS` (max 3600).
