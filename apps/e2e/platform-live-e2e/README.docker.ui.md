@@ -12,6 +12,8 @@ Live browser suite for the jdwlabs platform: Playwright `ui-live` flows through 
 
 `E2E_PROFILE` is `non-public` or `prd-public`; prd runs only `@prd-safe` tests and never creates users. Reports and failure screenshots are written to `/e2e/report`.
 
+Do not pass `--trace on`: a trace can record sign-in details.
+
 ## Secrets in reports
 
 - Passwords are typed in a way that keeps them out of Playwright's step log, so a failed or timed out step does not print them to the console, `junit.xml` or `results.json`.
