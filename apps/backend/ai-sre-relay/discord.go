@@ -15,17 +15,29 @@ type DiscordNotifier struct {
 	webhookURL  string
 	jiraBaseURL string
 	hc          *http.Client
+	tenants     tenantLookup // nil leaves notices unmarked
 }
 
-func NewDiscordNotifier(webhookURL, jiraBaseURL string, hc *http.Client) *DiscordNotifier {
+type discordOption func(*DiscordNotifier)
+
+// withDiscordTenants marks each notice with its alert's tenant color.
+func withDiscordTenants(t tenantLookup) discordOption {
+	return func(d *DiscordNotifier) { d.tenants = t }
+}
+
+func NewDiscordNotifier(webhookURL, jiraBaseURL string, hc *http.Client, opts ...discordOption) *DiscordNotifier {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &DiscordNotifier{webhookURL: webhookURL, jiraBaseURL: jiraBaseURL, hc: hc}
+	d := &DiscordNotifier{webhookURL: webhookURL, jiraBaseURL: jiraBaseURL, hc: hc}
+	for _, opt := range opts {
+		opt(d)
+	}
+	return d
 }
 
 type discordEmbed struct {
-	Title       string              `json:"title"`
+	Title       string              `json:"title,omitempty"`
 	URL         string              `json:"url,omitempty"`
 	Description string              `json:"description"`
 	Color       int                 `json:"color"`
@@ -47,7 +59,7 @@ const (
 )
 
 // Discord's embed limits, counted in characters. The total covers title,
-// description and every field name and value together.
+// description and every field name and value, across all embeds of a message.
 const (
 	maxEmbedTitle       = 256
 	maxEmbedDescription = 4096
@@ -83,7 +95,26 @@ func embedTitle(a Alert) string {
 	return truncate(prefix+" · "+a.Name(), maxEmbedTitle)
 }
 
+// buildEmbeds renders the alert's embed and, when its tenant is known, a
+// one-line embed below it in the tenant's color. An embed has a single color
+// and the alert's own already says how bad it is; jdwillmsen's red on it would
+// read as critical, and on a resolved alert as still firing.
+func (d *DiscordNotifier) buildEmbeds(ctx context.Context, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) []discordEmbed {
+	if d.tenants != nil {
+		if b, ok := d.tenants.TenantOf(ctx, a); ok {
+			tag := discordEmbed{Description: truncate("Tenant: **"+b.Name+"**", maxEmbedTitle), Color: b.Color}
+			budget := maxEmbedTotal - utf8.RuneCountInString(tag.Description)
+			return []discordEmbed{d.buildEmbedWithin(budget, a, an, issue, pr, patch), tag}
+		}
+	}
+	return []discordEmbed{d.buildEmbed(a, an, issue, pr, patch)}
+}
+
 func (d *DiscordNotifier) buildEmbed(a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) discordEmbed {
+	return d.buildEmbedWithin(maxEmbedTotal, a, an, issue, pr, patch)
+}
+
+func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) discordEmbed {
 	e := discordEmbed{
 		Title: embedTitle(a),
 		Color: embedColor(a),
@@ -116,20 +147,20 @@ func (d *DiscordNotifier) buildEmbed(a Alert, an Analysis, issue IssueKey, pr *P
 		e.Timestamp = a.StartsAt
 	}
 
-	// The description gets whatever the 6000-character total leaves after the
-	// title and fields, never more than its own cap.
+	// The description gets whatever the total leaves after the title and
+	// fields, never more than its own cap.
 	used := utf8.RuneCountInString(e.Title)
 	for _, f := range e.Fields {
 		used += utf8.RuneCountInString(f.Name) + utf8.RuneCountInString(f.Value)
 	}
-	budget := min(maxEmbedDescription, maxEmbedTotal-used)
+	budget := min(maxEmbedDescription, total-used)
 	e.Description = truncateMarkdown(tablesToCodeBlocks(an.RootCause), budget, issue)
 	return e
 }
 
 func (d *DiscordNotifier) Notify(ctx context.Context, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) error {
-	embed := d.buildEmbed(a, an, issue, pr, patch)
-	body, _ := json.Marshal(map[string]any{"embeds": []discordEmbed{embed}})
+	embeds := d.buildEmbeds(ctx, a, an, issue, pr, patch)
+	body, _ := json.Marshal(map[string]any{"embeds": embeds})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.webhookURL, bytes.NewReader(body))
 	if err != nil {
 		return err

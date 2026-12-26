@@ -94,8 +94,18 @@ func main() {
 		env("LITELLM_MODEL", "claude-sonnet"),
 		0.75, allowedRepos, log, llmc,
 	)
+	githubAPI := env("GITHUB_API", "https://api.github.com")
+	githubTokens, err := newGitHubTokenSource(githubAPI, hc)
+	if err != nil {
+		log.Error("github token source", "err", err)
+		os.Exit(1)
+	}
+	// Tenant colors are read from the tenants' own tenant.yaml. This client only
+	// reads: with no allowed repository it cannot open a pull request.
+	tenants := newTenantDirectory(NewGitHubClient(githubAPI, githubTokens, nil, nil, nil, hc),
+		env("TENANT_REPO", "jdwlabs/platform"))
 	jiraURL := mustEnv("JIRA_URL")
-	discord := NewDiscordNotifier(mustEnv("DISCORD_WEBHOOK_URL"), jiraURL, hc)
+	discord := NewDiscordNotifier(mustEnv("DISCORD_WEBHOOK_URL"), jiraURL, hc, withDiscordTenants(tenants))
 	// "Task" not "Bug": the target project's type scheme has no Bug type and
 	// Jira rejects creates with an unknown type (400).
 	// JIRA_DONE_STATUS names the status an automatic close aims for; the Done
@@ -105,13 +115,7 @@ func main() {
 	datalossPolicy := newDatalossPolicy(splitList(os.Getenv("DATALOSS_ALERTS")),
 		os.Getenv("DATALOSS_VALUE_ANNOTATION"), float64(envInt("DATALOSS_GROWTH_PERCENT", defaultDataLossGrowthPct)))
 	jira := NewJiraClient(jiraURL, mustEnv("JIRA_USERNAME"), mustEnv("JIRA_API_TOKEN"), env("JIRA_PROJECT", "JDWLABS"), env("JIRA_ISSUE_TYPE", "Task"), hc,
-		withDoneStatus(env("JIRA_DONE_STATUS", defaultDoneStatus)), withDatalossPolicy(datalossPolicy))
-	githubAPI := env("GITHUB_API", "https://api.github.com")
-	githubTokens, err := newGitHubTokenSource(githubAPI, hc)
-	if err != nil {
-		log.Error("github token source", "err", err)
-		os.Exit(1)
-	}
+		withDoneStatus(env("JIRA_DONE_STATUS", defaultDoneStatus)), withDatalossPolicy(datalossPolicy), withJiraTenants(tenants))
 	// Bounds which files inside an allowed repository a patch may touch, as
 	// path.Match globs. The model is told the layout, but it has no view of
 	// the tree and has invented directories that nothing reconciles; the

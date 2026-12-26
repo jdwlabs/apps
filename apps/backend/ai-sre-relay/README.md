@@ -120,6 +120,7 @@ Environment variables; every one below has a working default.
 | `DATALOSS_GROWTH_PERCENT`       | `10`                                            | Growth over the last investigated value that counts as material                                                                                                                                                                                                                                                                                                                 |
 | `RESOLVED_SWEEP_INTERVAL`       | `10m`                                           | How often pending closes are re-evaluated, independent of incoming webhooks                                                                                                                                                                                                                                                                                                     |
 | `JIRA_DONE_STATUS`              | `Done`                                          | Status name an automatic close aims for before falling back to the category                                                                                                                                                                                                                                                                                                     |
+| `TENANT_REPO`                   | `jdwlabs/platform`                              | Repository whose `tenants/<name>/tenant.yaml` files name each tenant, its namespaces and its `brandColor`                                                                                                                                                                                                                                                                       |
 | `INVESTIGATION_TIMEOUT_SECONDS` | `240`                                           | Per-alert deadline for the whole pipeline                                                                                                                                                                                                                                                                                                                                       |
 | `MAX_CONCURRENT`                | `4`                                             | Investigation workers                                                                                                                                                                                                                                                                                                                                                           |
 | `QUEUE_SIZE`                    | `2×MAX_CONCURRENT`                              | Accepted-but-not-started depth; overflow answers 503                                                                                                                                                                                                                                                                                                                            |
@@ -142,6 +143,19 @@ for workflows that call it something else.
 Both duration variables take Go duration syntax (`6h`, `90m`). An unparseable
 or non-positive value is ignored with a warning and the default is used, so a
 typo cannot silently turn auto-close into never-close.
+
+### Tenant colors
+
+An alert belongs to the tenant in its `tenant` label, or else to the tenant
+that declares its namespace. Its Discord message gets a second, one-line embed
+in the tenant's color, and a new ticket gets a `tenant-<name>` label and a
+first line in that color. The alert embed keeps its own color, which says how
+severe the alert is or that it resolved.
+
+Colors come from `TENANT_REPO` and are re-read hourly, so a change to a
+`brandColor` needs no relay release. If they cannot be read, the last known
+ones are used and the relay tries again after 10 minutes. An alert with no
+known tenant is posted unmarked.
 
 ### Alertmanager receiver requirement
 
