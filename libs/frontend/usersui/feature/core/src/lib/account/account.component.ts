@@ -16,6 +16,7 @@ import {
 } from '@angular/forms';
 import {
   CONFIRM_PASSWORD_REQUIRED_VALIDATION_MESSAGE,
+  CURRENT_PASSWORD_REQUIRED_VALIDATION_MESSAGE,
   EMAIL_PATTERN_VALIDATION_MESSAGE,
   EMAIL_REQUIRED_VALIDATION_MESSAGE,
   EMAIL_VALIDATOR_PATTERN,
@@ -26,7 +27,7 @@ import {
   PASSWORD_VALIDATOR_PATTERN,
 } from '@jdw/frontend-shared-util';
 import { ActivatedRoute, Router } from '@angular/router';
-import { UsersService } from '@jdw/frontend-shared-data-access';
+import { AuthService, UsersService } from '@jdw/frontend-shared-data-access';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -79,7 +80,16 @@ export class AccountComponent implements OnInit {
       },
       { validators: this.passwordMatch() },
     ),
+    // Disabled until an existing account loads, so that adding one neither
+    // needs nor sends it. No policy check: an old password may predate today's.
+    currentPassword: new FormControl(
+      { value: '', disabled: true },
+      { nonNullable: true, validators: [Validators.required] },
+    ),
   });
+  currentPasswordLabel = 'Current password';
+  readonly currentPasswordRequiredMessage =
+    CURRENT_PASSWORD_REQUIRED_VALIDATION_MESSAGE;
   validationMessages = {
     email: [
       { type: 'required', message: EMAIL_REQUIRED_VALIDATION_MESSAGE },
@@ -113,6 +123,7 @@ export class AccountComponent implements OnInit {
   private router = inject(Router);
   private usersService = inject(UsersService);
   private route = inject(ActivatedRoute);
+  private authService = inject(AuthService);
 
   ngOnInit() {
     this.userId = this.route.snapshot.paramMap.get('userId');
@@ -135,6 +146,12 @@ export class AccountComponent implements OnInit {
             if (response) {
               this.user = response;
               this.type = 'Edit';
+              if (
+                response.id !== Number(this.authService.getUserIdFromToken())
+              ) {
+                this.currentPasswordLabel = 'Your current password';
+              }
+              this.form.controls.currentPassword.enable();
               this.form.patchValue({
                 email: response.emailAddress,
                 matchingPassword: {
@@ -201,6 +218,7 @@ export class AccountComponent implements OnInit {
           emailAddress: this.form.get('email')?.value || '',
           password:
             this.form.get('matchingPassword')?.get('password')?.value || '',
+          currentPassword: this.form.controls.currentPassword.value,
         };
         this.usersService.editUser(userId, account).subscribe({
           next: (response) => {

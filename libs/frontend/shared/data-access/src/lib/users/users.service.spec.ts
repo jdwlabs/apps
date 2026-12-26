@@ -357,6 +357,7 @@ describe('UsersService', () => {
       const mockUserUpdate: EditUser = {
         emailAddress: 'user1@jdwkube.com',
         password: 'P@ssw0rd',
+        currentPassword: 'P@ssw0rd',
       };
       const updatedUser: User = {
         id: userId,
@@ -400,6 +401,7 @@ describe('UsersService', () => {
       const mockUserUpdate: EditUser = {
         emailAddress: 'user1@jdwkube.com',
         password: 'P@ssw0rd',
+        currentPassword: 'P@ssw0rd',
       };
       const token = 'mockJwtToken';
       mockAuthService.getToken.mockReturnValue(token);
@@ -426,6 +428,56 @@ describe('UsersService', () => {
           variant: 'filled',
           autoClose: false,
         },
+        true,
+      );
+    });
+
+    it.each([
+      ['current password is incorrect', 'Your current password is incorrect'],
+      ['currentPassword is mandatory', 'Your current password is required'],
+    ])('explains a rejection saying "%s"', (rejection, message) => {
+      const outcome = record(
+        service.editUser(1, {
+          emailAddress: 'user1@jdwkube.com',
+          password: 'P@ssw0rd',
+          currentPassword: 'wrong',
+        }),
+      );
+
+      httpTesting
+        .expectOne(`${environmentMock.AUTH_BASE_URL}/api/users/1`)
+        .flush(
+          { currentPassword: rejection },
+          { status: 400, statusText: 'Bad Request' },
+        );
+
+      expect(outcome.values).toEqual([]);
+      expect(mockSnackbarService.error).toHaveBeenLastCalledWith(
+        message,
+        { variant: 'filled', autoClose: false },
+        true,
+      );
+    });
+
+    it('keeps the general message for any other bad request', () => {
+      record(
+        service.editUser(1, {
+          emailAddress: 'user1@jdwkube.com',
+          password: 'P@ssw0rd',
+          currentPassword: 'P@ssw0rd',
+        }),
+      );
+
+      httpTesting
+        .expectOne(`${environmentMock.AUTH_BASE_URL}/api/users/1`)
+        .flush(
+          { emailAddress: 'emailAddress is not valid' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+
+      expect(mockSnackbarService.error).toHaveBeenLastCalledWith(
+        'There was an issue with your submission. Please check your input and try again.',
+        { variant: 'filled', autoClose: false },
         true,
       );
     });
