@@ -180,7 +180,7 @@ export class ProfileComponent implements OnInit {
       firstName: this.profile?.firstName,
       middleName: this.profile?.middleName || '',
       lastName: this.profile?.lastName,
-      birthdate: this.profile?.birthdate,
+      birthdate: parseDateOnly(this.profile?.birthdate),
     });
   }
 }

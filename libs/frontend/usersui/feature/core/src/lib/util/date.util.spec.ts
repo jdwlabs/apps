@@ -19,6 +19,11 @@ describe('date-only values', () => {
     expect(formatDateOnly(parseDateOnly('2024-03-10'))).toBe('2024-03-10');
   });
 
+  it('accepts the slash format the form hint shows', () => {
+    expect(formatDateOnly(parseDateOnly('2024/03/10'))).toBe('2024-03-10');
+    expect(formatDateOnly(parseDateOnly('2024/3/9'))).toBe('2024-03-09');
+  });
+
   it('keeps the date input display format unchanged', () => {
     const adapter = Injector.create({
       providers: [
