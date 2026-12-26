@@ -1,4 +1,41 @@
-import { dateFilterComparator, dateSortComparator } from './date.util';
+import { describe, expect, it } from 'vitest';
+import { Injector } from '@angular/core';
+import { MAT_DATE_LOCALE } from '@angular/material/core';
+import {
+  dateFilterComparator,
+  dateSortComparator,
+  DateOnlyNativeDateAdapter,
+  dateFormats,
+  formatDateOnly,
+  parseDateOnly,
+} from './date.util';
+
+describe('date-only values', () => {
+  it('keeps a picked date on its calendar day in US time zones', () => {
+    expect(formatDateOnly(new Date(2024, 2, 10))).toBe('2024-03-10');
+  });
+
+  it('parses the displayed typed format as a local calendar date', () => {
+    expect(formatDateOnly(parseDateOnly('2024-03-10'))).toBe('2024-03-10');
+  });
+
+  it('keeps the date input display format unchanged', () => {
+    const adapter = Injector.create({
+      providers: [
+        { provide: MAT_DATE_LOCALE, useValue: 'en-US' },
+        DateOnlyNativeDateAdapter,
+      ],
+    }).get(DateOnlyNativeDateAdapter);
+    expect(
+      adapter.format(new Date(2024, 2, 10), dateFormats.display.dateInput),
+    ).toBe('2024-03-10');
+  });
+
+  it('rejects invalid typed dates', () => {
+    expect(parseDateOnly('2024-02-30')).toBeNull();
+    expect(parseDateOnly('not-a-date')).toBeNull();
+  });
+});
 
 describe('dateFilterComparator', () => {
   it('should return 0 when cellValue equals filterLocalDateAtMidnight', () => {
