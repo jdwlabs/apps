@@ -33,9 +33,12 @@
         class="password-field"
         data-cy="password-field"
       >
-        <mat-label>Enter your password</mat-label>
+        <mat-label>{{
+          type === 'Edit' ? 'New password' : 'Enter your password'
+        }}</mat-label>
         <input
           [type]="hide ? 'password' : 'text'"
+          autocomplete="new-password"
           formControlName="password"
           matInput
           placeholder="Password"
@@ -70,9 +73,14 @@
         class="confirm-password-field"
         data-cy="confirm-password-field"
       >
-        <mat-label>Enter your confirm password</mat-label>
+        <mat-label>{{
+          type === 'Edit'
+            ? 'Confirm new password'
+            : 'Enter your confirm password'
+        }}</mat-label>
         <input
           [type]="hide ? 'password' : 'text'"
+          autocomplete="new-password"
           formControlName="confirmPassword"
           matInput
           placeholder="Confirm Password"
@@ -108,6 +116,25 @@
         </mat-error>
       }
     </ng-container>
+    @if (type === 'Edit') {
+      <mat-form-field
+        appearance="outline"
+        class="password-field"
+        data-cy="current-password-field"
+      >
+        <mat-label>{{ currentPasswordLabel }}</mat-label>
+        <input
+          autocomplete="current-password"
+          formControlName="currentPassword"
+          matInput
+          required
+          type="password"
+        />
+        @if (this.form.get('currentPassword')?.invalid) {
+          <mat-error>{{ currentPasswordRequiredMessage }}</mat-error>
+        }
+      </mat-form-field>
+    }
     <div class="button-container">
       <button
         mat-raised-button

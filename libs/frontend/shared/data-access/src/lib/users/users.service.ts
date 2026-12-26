@@ -176,7 +176,7 @@ export class UsersService {
             true,
           );
         }),
-        catchError((error) => this.handleError(error)),
+        catchError((error) => this.handleEditError(error)),
       );
   }
 
@@ -240,7 +240,24 @@ export class UsersService {
   }
 
   handleError(error: HttpErrorResponse) {
-    const errorMessage = getErrorMessage(error);
+    return this.showError(getErrorMessage(error));
+  }
+
+  private handleEditError(error: HttpErrorResponse) {
+    const rejection: unknown =
+      error.status === 400 ? error.error?.currentPassword : undefined;
+    if (typeof rejection !== 'string') {
+      return this.handleError(error);
+    }
+    // Both backends answer a missing field and a wrong one under the same key.
+    return this.showError(
+      rejection.includes('mandatory')
+        ? 'Your current password is required'
+        : 'Your current password is incorrect',
+    );
+  }
+
+  private showError(errorMessage: string) {
     this.snackbarService.error(
       errorMessage,
       {
