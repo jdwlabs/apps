@@ -2,12 +2,14 @@ import type { Locator, Page } from '@playwright/test';
 import { removeAccounts } from '../../harness/cleanup';
 import type { Credentials } from '../../harness/clients';
 import { deleteTestUser, expect, test as base } from '../../harness/fixtures';
+import { deleteRoleByName } from '../../harness/roles';
 import { userIdFromToken } from '../../harness/token';
 import { ephemeralEmail, generatePassword } from '../../harness/test-users';
 
 interface UiFixtures {
   redactSnapshots: void;
   reserveSignUp: () => Credentials;
+  roleName: string;
 }
 
 export const test = base.extend<UiFixtures>({
@@ -30,6 +32,20 @@ export const test = base.extend<UiFixtures>({
       throw new Error(`${profile.name} has no frontend to test`);
     }
     await use(page);
+  },
+
+  // Teardown runs even when the test times out, with time of its own.
+  roleName: async ({ asAdmin, runId }, use, testInfo) => {
+    // The attempt number keeps a retry from colliding with a role the failed
+    // attempt could not remove.
+    const name = `e2e-${runId}-ui-${testInfo.retry}`;
+    await use(name);
+    const leaks = await deleteRoleByName(asAdmin, name);
+    if (leaks.length > 0) {
+      throw new Error(
+        `Role cleanup left resources behind:\n  ${leaks.join('\n  ')}`,
+      );
+    }
   },
 
   // For accounts the browser registers itself: the address is reserved up front
