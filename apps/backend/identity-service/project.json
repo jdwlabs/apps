@@ -34,7 +34,7 @@
       "inputs": [
         "default",
         "^default",
-        "{workspaceRoot}/apps/backend/usersrole/docs/contracts/identity-service.openapi.yaml",
+        "{workspaceRoot}/docs/contracts/identity-service.openapi.yaml",
         "{workspaceRoot}/apps/database/authdb/src/00_schema.sql",
         "{workspaceRoot}/apps/database/authdb/src/01_data.sql"
       ],

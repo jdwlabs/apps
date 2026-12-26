@@ -11,7 +11,7 @@
       "inputs": [
         "default",
         "^default",
-        "{workspaceRoot}/apps/backend/usersrole/docs/contracts/*.openapi.yaml"
+        "{workspaceRoot}/docs/contracts/*.openapi.yaml"
       ],
       "options": {
         "race": true

@@ -1,7 +1,7 @@
 # Frozen service contracts
 
-Two OpenAPI 3.1 documents that fix the API of the two Go services replacing this
-Spring Boot application:
+Two OpenAPI 3.1 documents that fix the API of the two Go services replacing the
+`usersrole` Spring Boot application:
 
 | File                            | Service            | Operations | Surface                                           |
 | ------------------------------- | ------------------ | ---------- | ------------------------------------------------- |
@@ -39,7 +39,7 @@ the four controllers and `GlobalExceptionHandler`, because springdoc reads
 declared return types rather than the responses the handlers build. It reports
 every operation as `200 */*`, documents no error response at all, and types both
 icon uploads as `application/json`. Everything it gets wrong is listed in
-`served-document-deviations.json` with the reason, and the drift check fails on
+`apps/backend/usersrole/docs/contracts/served-document-deviations.json` with the reason, and the drift check fails on
 any difference that file does not account for.
 
 ## Checks
@@ -54,21 +54,21 @@ rather than relying on the CLI default so a Redocly upgrade cannot quietly chang
 what CI enforces on a frozen document.
 
 `check-contracts` re-extracts the served document and runs
-`scripts/check-contract-drift.mjs`, which fails when:
+`apps/backend/usersrole/scripts/check-contract-drift.mjs`, which fails when:
 
 - an operation is served but frozen in neither document, or frozen but not
   served, or frozen in both;
 - either document's operation count moves off 18 or 15;
 - a success status, request media type or parameter set differs from the served
-  document in a way `served-document-deviations.json` does not record;
+  document in a way the deviations file does not record;
 - an entry in that file no longer applies — so the ledger cannot rot into a list
   of excuses for things that were fixed years ago;
 - any schema in either document, or in the served document, carries a `password`
   property that is not `writeOnly`. That one is asserted directly and no recorded
   deviation can excuse it.
 
-Both run in CI, chosen by `nx affected`, so a change that does not touch this
-project costs nothing. `lint` rides the existing `nx affected -t lint test` step.
+Both run in CI, chosen by `nx affected`, so a change that touches neither
+`usersrole` nor these documents costs nothing. `lint` rides the existing `nx affected -t lint test` step.
 `check-contracts` gets its own step, because it boots the application to fetch
 the document it diffs against and `lint` everywhere else in this repo is static.
 

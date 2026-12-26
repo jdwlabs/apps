@@ -9,9 +9,9 @@ consumers: `identity-service` and `profile-service` enforce the same rules from
 the same code, so neither can drift from the other or from the contract.
 
 The contracts it reproduces are
-[`identity-service.openapi.yaml`](../../../../apps/backend/usersrole/docs/contracts/identity-service.openapi.yaml)
+[`identity-service.openapi.yaml`](../../../../docs/contracts/identity-service.openapi.yaml)
 and
-[`profile-service.openapi.yaml`](../../../../apps/backend/usersrole/docs/contracts/profile-service.openapi.yaml):
+[`profile-service.openapi.yaml`](../../../../docs/contracts/profile-service.openapi.yaml):
 `x-jwt-claims` fixes the claim set, and each operation's `x-authorization` block
 names the rule it is decided by.
 

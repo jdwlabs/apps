@@ -11,7 +11,7 @@
 schema the JVM service uses.
 
 It is built against the frozen contract at
-`apps/backend/usersrole/docs/contracts/identity-service.openapi.yaml` and
+`docs/contracts/identity-service.openapi.yaml` and
 authorizes through `libs/backend/shared/auth`, which is the only place either Go
 service parses a token. **It is also the only place either Go service mints
 one** — see below.

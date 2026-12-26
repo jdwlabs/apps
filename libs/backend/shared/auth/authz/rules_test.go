@@ -311,7 +311,7 @@ func rulesInBlocks(content []byte) []string {
 
 func rulesInFrozenContracts(t *testing.T) []string {
 	t.Helper()
-	contracts := filepath.Join("..", "..", "..", "..", "..", "apps", "backend", "usersrole", "docs", "contracts")
+	contracts := filepath.Join("..", "..", "..", "..", "..", "docs", "contracts")
 	seen := map[string]bool{}
 	for _, name := range []string{"identity-service.openapi.yaml", "profile-service.openapi.yaml"} {
 		content, err := os.ReadFile(filepath.Join(contracts, name))

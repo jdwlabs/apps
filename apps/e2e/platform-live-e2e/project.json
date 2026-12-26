@@ -23,7 +23,11 @@
       "dependsOn": ["typecheck"],
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["default", "^production"],
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/docs/contracts/*.openapi.yaml"
+      ],
       "options": {
         "command": "vitest run --root apps/e2e/platform-live-e2e"
       }
@@ -37,7 +41,7 @@
     "check-contracts": {
       "executor": "nx:run-commands",
       "inputs": [
-        "{workspaceRoot}/apps/backend/usersrole/docs/contracts/*.openapi.yaml",
+        "{workspaceRoot}/docs/contracts/*.openapi.yaml",
         "{projectRoot}/src/harness/generated/*.ts",
         "{projectRoot}/scripts/contract-types.mjs"
       ],

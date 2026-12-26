@@ -5,8 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 const USERSROLE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CONTRACTS_DIR = resolve(USERSROLE_ROOT, 'docs/contracts');
-const LEDGER = resolve(CONTRACTS_DIR, 'served-document-deviations.json');
+const CONTRACTS_DIR = resolve(USERSROLE_ROOT, '../../../docs/contracts');
+const LEDGER = resolve(
+  USERSROLE_ROOT,
+  'docs/contracts/served-document-deviations.json',
+);
 const DEFAULT_SERVED = resolve(
   USERSROLE_ROOT,
   'build/openapi/served-api-docs.json',
@@ -51,7 +54,8 @@ const HELP = `check-contract-drift — compare the frozen service contracts to t
   node apps/backend/usersrole/scripts/check-contract-drift.mjs [--served <path>]
 
 Fails when the frozen contracts and the served document differ in a way that
-docs/contracts/served-document-deviations.json does not account for, when an
+apps/backend/usersrole/docs/contracts/served-document-deviations.json
+does not account for, when an
 entry in that file no longer applies, and when a frozen operation's error-status
 set has drifted from the set pinned there. Exit 0 clean, 1 on drift.
 
@@ -184,7 +188,7 @@ for (const key of REQUIRED_LEDGER_KEYS) {
   const value = deviations[key];
   if (!value || typeof value !== 'object') {
     fail(`the deviation ledger has no usable "${key}"`, [
-      `add a "${key}" object to docs/contracts/served-document-deviations.json`,
+      `add a "${key}" object to apps/backend/usersrole/docs/contracts/served-document-deviations.json`,
     ]);
   }
 }
@@ -450,7 +454,7 @@ if (problems.length) {
   );
   for (const problem of problems) process.stdout.write(`  - ${problem}\n`);
   process.stdout.write(
-    '  next: fix the contract, or record the difference in docs/contracts/served-document-deviations.json with a reason\n',
+    '  next: fix the contract, or record the difference in apps/backend/usersrole/docs/contracts/served-document-deviations.json with a reason\n',
   );
   process.exit(1);
 }
