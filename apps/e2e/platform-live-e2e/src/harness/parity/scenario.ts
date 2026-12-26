@@ -211,7 +211,10 @@ export async function runScenario(
     await record(
       'update self',
       'updateUser',
-      user.identity.PUT('/api/users/{userId}', { ...self, body: credentials }),
+      user.identity.PUT('/api/users/{userId}', {
+        ...self,
+        body: { ...credentials, currentPassword: input.password },
+      }),
     );
 
     await record(
