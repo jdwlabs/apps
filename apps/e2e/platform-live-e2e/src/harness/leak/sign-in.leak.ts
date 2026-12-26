@@ -1,5 +1,17 @@
 import type { Page } from '@playwright/test';
 import { signInThroughUi, test } from '../../suites/ui-live/fixtures';
+import { PASSWORD_TYPED } from './scan';
+
+// Records that the password reached the page, without recording the password.
+test.afterEach(async ({ page }, testInfo) => {
+  const value = await page
+    .locator('[data-cy="password-field"] input')
+    .inputValue({ timeout: 1_000 })
+    .catch(() => '');
+  if (value && value === process.env['LEAK_PASSWORD']) {
+    testInfo.annotations.push({ type: PASSWORD_TYPED });
+  }
+});
 
 async function signInForm(
   page: Page,
