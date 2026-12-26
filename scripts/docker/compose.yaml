@@ -3,7 +3,7 @@ services:
   jdw-container:
     image: jdwlabs/container:latest
     ports:
-      - '4200:80'
+      - '4200:8080'
     restart: unless-stopped
     environment:
       - ENVIRONMENT=LOCAL
@@ -14,7 +14,7 @@ services:
   jdw-authui:
     image: jdwlabs/authui:latest
     ports:
-      - '4201:80'
+      - '4201:8080'
     restart: unless-stopped
     environment:
       - ENVIRONMENT=LOCAL
@@ -62,7 +62,7 @@ services:
   jdw-usersui:
     image: jdwlabs/usersui:latest
     ports:
-      - '4202:80'
+      - '4202:8080'
     restart: unless-stopped
     environment:
       - ENVIRONMENT=LOCAL
@@ -71,7 +71,7 @@ services:
   jdw-rolesui:
     image: jdwlabs/rolesui:latest
     ports:
-      - '4203:80'
+      - '4203:8080'
     restart: unless-stopped
     environment:
       - ENVIRONMENT=LOCAL
