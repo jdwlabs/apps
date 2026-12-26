@@ -19,7 +19,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | `firing`, investigation fails                  | Upserts the ticket with the alert's facts and the reason; no patch, no PR                      |
 | `firing` after a failed investigation          | Investigates again; the same alert adds nothing new to its ticket                              |
 | Investigation succeeds after failing           | Comments the analysis on the same ticket                                                       |
-| `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`                       |
+| `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`, names new instances  |
 | `firing`, same firing episode, ticket Done     | Forgets the mapping and investigates afresh; the upsert reopens the Done ticket                |
 | `firing` while a close is pending              | Cancels the pending close before investigating                                                 |
 | `resolved`, fingerprint known                  | Comments the resolve time, posts a Discord notice, starts the grace window                     |
@@ -68,6 +68,21 @@ An instance that no ticket records, because Jira failed or the ticket is at its
 comment ceiling, is named in a Discord post once. A failed write is counted by
 `ai_sre_relay_jira_upsert_failures_total`, and the next notification retries it.
 An alert that resolves before then never gets written.
+
+### When an instance joins a skipped repeat
+
+An alert that shares a batch's `alertname`, `namespace` and `severity` can start
+firing after the first one was analysed. The next repeat names it on the ticket
+once per firing, without a new investigation, listing at most 100 per comment
+and leaving the rest to later notifications. If the ticket cannot be written, or
+is at its comment ceiling, Discord names it once (10 per post) and each later
+notification retries the ticket. An instance past the tracking ceiling is
+written but never posted. Instances already there at the first successful
+analysis are tracked, not listed.
+
+After a restart nothing is a repeat, so the next notification is investigated
+again: instances in that batch are tracked, not listed, including one that had
+not been written yet.
 
 ### Why the close is deferred at all
 
