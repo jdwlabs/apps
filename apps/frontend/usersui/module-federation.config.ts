@@ -11,7 +11,6 @@ export default federationOptions({
     './Routes': 'apps/frontend/usersui/src/app/remote-entry/entry.routes.ts',
   },
   shared: sharedModules(commonShared, remoteShared, [
-    '@angular/material-moment-adapter',
     '@angular/material/chips',
     '@angular/material/core',
     '@angular/material/datepicker',

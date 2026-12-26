@@ -14,11 +14,7 @@ import {
 } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import {
-  DateAdapter,
-  MAT_DATE_FORMATS,
-  MAT_DATE_LOCALE,
-} from '@angular/material/core';
+import { DateAdapter, MAT_DATE_FORMATS } from '@angular/material/core';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AddProfile, EditProfile, Profile } from '@jdw/frontend-shared-util';
@@ -26,8 +22,12 @@ import {
   isProfileNotFoundError,
   ProfilesService,
 } from '@jdw/frontend-usersui-data-access';
-import { MomentDateAdapter } from '@angular/material-moment-adapter';
-import { dateFormats } from '../util/date.util';
+import {
+  DateOnlyNativeDateAdapter,
+  dateFormats,
+  formatDateOnly,
+  parseDateOnly,
+} from '../util/date.util';
 
 @Component({
   selector: 'lib-profile',
@@ -42,8 +42,7 @@ import { dateFormats } from '../util/date.util';
   providers: [
     {
       provide: DateAdapter,
-      useClass: MomentDateAdapter,
-      deps: [MAT_DATE_LOCALE],
+      useClass: DateOnlyNativeDateAdapter,
     },
     { provide: MAT_DATE_FORMATS, useValue: dateFormats },
   ],
@@ -67,8 +66,7 @@ export class ProfileComponent implements OnInit {
       nonNullable: true,
       validators: [Validators.required],
     }),
-    birthdate: new FormControl('', {
-      nonNullable: true,
+    birthdate: new FormControl<Date | null>(null, {
       validators: [Validators.required],
     }),
   });
@@ -108,7 +106,7 @@ export class ProfileComponent implements OnInit {
             firstName: response.firstName,
             middleName: response.middleName || '',
             lastName: response.lastName,
-            birthdate: response.birthdate,
+            birthdate: parseDateOnly(response.birthdate),
           });
         },
         error: (error) => {
@@ -144,7 +142,7 @@ export class ProfileComponent implements OnInit {
           firstName: this.form.get('firstName')?.value || '',
           middleName: this.form.get('middleName')?.value || '',
           lastName: this.form.get('lastName')?.value || '',
-          birthdate: this.form.get('birthdate')?.value || '',
+          birthdate: formatDateOnly(this.form.get('birthdate')?.value || null),
           userId: userId,
         };
         this.profileService.addProfile(profile).subscribe({
@@ -163,7 +161,7 @@ export class ProfileComponent implements OnInit {
           firstName: this.form.get('firstName')?.value || '',
           middleName: this.form.get('middleName')?.value || '',
           lastName: this.form.get('lastName')?.value || '',
-          birthdate: this.form.get('birthdate')?.value || '',
+          birthdate: formatDateOnly(this.form.get('birthdate')?.value || null),
         };
         this.profileService.editProfile(userId, profile).subscribe({
           next: (response) => {

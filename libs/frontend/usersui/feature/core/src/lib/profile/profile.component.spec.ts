@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileComponent } from './profile.component';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { DateAdapter } from '@angular/material/core';
 import { HttpHeaders, provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -25,6 +26,10 @@ describe('ProfileComponent', () => {
               paramMap: convertToParamMap({ userId: '1' }),
             },
           },
+        },
+        {
+          provide: Router,
+          useValue: { navigate: () => Promise.resolve(true) },
         },
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -139,6 +144,45 @@ describe('ProfileComponent', () => {
       );
 
       expect(component.loadError).toBe(true);
+    });
+  });
+
+  describe('birthdate submission', () => {
+    function fillRequiredFields() {
+      component.form.patchValue({ firstName: 'John', lastName: 'Doe' });
+    }
+
+    function expectStoredBirthdate(birthdate: Date | null) {
+      flushProfileLookup(
+        {
+          id: 1,
+          firstName: 'John',
+          middleName: null,
+          lastName: 'Doe',
+          birthdate: '1990-01-01',
+          userId: 1,
+        },
+        { status: 200, statusText: 'OK' },
+      );
+      fillRequiredFields();
+      component.form.get('birthdate')!.setValue(birthdate);
+      component.onSubmit();
+
+      const request = httpMock.expectOne((request) =>
+        request.url.endsWith('/api/profiles/by-user/1'),
+      );
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body.birthdate).toBe('2024-03-10');
+      request.flush({ id: 1, userId: 1 });
+    }
+
+    it('stores a picked date on the selected calendar day', () => {
+      expectStoredBirthdate(new Date(2024, 2, 10));
+    });
+
+    it('stores a typed date on the selected calendar day', () => {
+      const adapter = fixture.debugElement.injector.get(DateAdapter);
+      expectStoredBirthdate(adapter.parse('2024-03-10'));
     });
   });
 });
