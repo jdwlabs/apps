@@ -3,6 +3,43 @@ import { compare, type Row } from './compare';
 import { runScenario, type ScenarioInput, type Side } from './scenario';
 import { assertNotPrdToken } from './targets';
 
+// Two port-forwards that both reach the JVM would match themselves. The JVM
+// serves its springdoc document to anyone; neither Go service routes it.
+async function apiDocsStatus(
+  side: Side,
+  token: string,
+  service: 'identity' | 'profile',
+): Promise<number> {
+  const get = side.clients(token)[service].GET as unknown as (
+    path: string,
+    init: { parseAs: 'text' },
+  ) => Promise<{ response: Response }>;
+  const { response } = await get('/openapi/api-docs', { parseAs: 'text' });
+  return response.status;
+}
+
+async function assertGoService(
+  jvm: Side,
+  jvmToken: string,
+  go: Side,
+  goToken: string,
+): Promise<void> {
+  for (const service of ['identity', 'profile'] as const) {
+    const onJvm = await apiDocsStatus(jvm, jvmToken, service);
+    if (onJvm !== 200) {
+      throw new Error(
+        `The JVM did not serve /openapi/api-docs (HTTP ${onJvm}), so its absence cannot identify Go`,
+      );
+    }
+    const onGo = await apiDocsStatus(go, goToken, service);
+    if (onGo !== 404) {
+      throw new Error(
+        `The Go ${service} URL does not reach the Go service: /openapi/api-docs answered HTTP ${onGo}`,
+      );
+    }
+  }
+}
+
 async function adminRecord(
   side: Side,
   token: string,
@@ -52,6 +89,7 @@ export async function preflight(
   assertNotPrdToken(jvmToken);
   const goToken = await login(go.clients().identity, admin);
   assertNotPrdToken(goToken);
+  await assertGoService(jvm, jvmToken, go, goToken);
 
   const { emailAddress } = admin;
   const onJvm = await adminRecord(jvm, jvmToken, emailAddress, 'The JVM');
