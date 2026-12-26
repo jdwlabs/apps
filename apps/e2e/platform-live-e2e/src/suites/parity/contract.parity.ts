@@ -52,7 +52,9 @@ test('the Go services answer like the JVM service', async ({
     });
     process.stdout.write(report);
     expect(
-      rows.filter((r) => r.verdict === 'different').map((r) => r.step),
+      rows
+        .filter((r) => r.verdict === 'different' || r.verdict === 'failed')
+        .map((r) => `${r.step}: ${r.verdict}`),
     ).toEqual([]);
   } finally {
     await context.dispose();

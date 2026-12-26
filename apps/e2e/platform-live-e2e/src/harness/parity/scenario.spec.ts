@@ -22,10 +22,26 @@ function side(
 ) {
   const sent: string[] = [];
   let id = offset;
+  let profile = false;
   const fetch = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
     sent.push(route);
+    const refuse = (status: number) =>
+      Response.json(tamper(request.method, pathname, { error: 'refused' }), {
+        status,
+      });
+    if (/\/api\/profiles(\/\d+|\/by-user\/\d+)?$/.test(pathname)) {
+      if (request.method === 'POST') profile = true;
+      if (request.method === 'DELETE') profile = false;
+      if (request.method === 'GET' && route !== 'GET /api/profiles') {
+        if (!profile) return refuse(404);
+      }
+      if (request.method === 'PUT') {
+        const sentBody = (await request.json()) as { firstName: string };
+        if (!sentBody.firstName) return refuse(400);
+      }
+    }
     if (request.method === 'DELETE') {
       return new Response(null, { status: 204 });
     }
@@ -36,6 +52,8 @@ function side(
     }
     let body: unknown;
     if (pathname === '/auth/authenticate') {
+      const sentBody = (await request.json()) as { password: string };
+      if (sentBody.password === `${input.password}x`) return refuse(401);
       body = { jwtToken: token(iss) };
     } else if (/^GET \/api\/(users|roles|profiles)$/.test(route)) {
       body = [];
@@ -95,6 +113,34 @@ describe('parity scenario', () => {
       await runScenario(side('go').side, input),
     );
     expect(rows.filter((r) => r.verdict !== 'same')).toEqual([]);
+  });
+
+  it('goes red when both backends fail alike', async () => {
+    const broken = (label: Side['label']) => {
+      const { side: healthy } = side(label);
+      return {
+        label,
+        clients: (bearer?: string) => {
+          const clients = healthy.clients(bearer);
+          clients.identity.use({
+            onResponse: ({ request }) =>
+              request.method === 'PUT'
+                ? Response.json({ error: 'boom' }, { status: 500 })
+                : undefined,
+          });
+          return clients;
+        },
+      };
+    };
+    const rows = compare(
+      await runScenario(broken('jvm'), input),
+      await runScenario(broken('go'), input),
+    );
+    expect(rows.filter((r) => r.verdict === 'different')).toEqual([]);
+    expect(
+      rows.filter((r) => r.verdict === 'failed').map((r) => r.step),
+    ).toContain('update self');
+    expect(renderReport(rows)).not.toContain('33/33');
   });
 
   it('goes red on an injected response difference', async () => {

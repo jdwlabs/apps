@@ -20,6 +20,17 @@ describe('compare', () => {
     expect(verdict('read the profile by id', 403, 404)).toBe('different');
   });
 
+  it('fails a step both backends answered unexpectedly', () => {
+    const verdict = (step: string, status: number) =>
+      compare([result(step, status)], [result(step, status)])[0].verdict;
+    expect(verdict('read self by id', 500)).toBe('failed');
+    expect(verdict('read self by id', 401)).toBe('failed');
+    expect(verdict('read self by id', 200)).toBe('same');
+    expect(verdict('reject an invalid profile', 400)).toBe('same');
+    expect(verdict('reject an invalid profile', 200)).toBe('failed');
+    expect(verdict('reject an invalid profile', 500)).toBe('failed');
+  });
+
   it('reports a content type difference', () => {
     const a = result('s', 404);
     expect(
