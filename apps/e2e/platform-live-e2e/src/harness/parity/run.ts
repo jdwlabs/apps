@@ -23,6 +23,22 @@ async function adminRecord(
   return { id: data.id, created };
 }
 
+// The profile service holds no users, so only its listing shows which database
+// it writes to. Both backends order it by profile id.
+async function profileRows(
+  side: Side,
+  token: string,
+  what: string,
+): Promise<string[]> {
+  const { data, response } = await side
+    .clients(token)
+    .profile.GET('/api/profiles');
+  if (!response.ok || !Array.isArray(data)) {
+    throw new Error(`${what} did not list profiles: HTTP ${response.status}`);
+  }
+  return data.map((p) => `${p.id} ${p.userId} ${p.createdTime}`);
+}
+
 // Reads only. A port-forwarded JVM names itself localhost in its issuer, so
 // what places it is that it holds the same admin row as the Go service, whose
 // issuer does name its environment. The seed stamps that row with the time each
@@ -50,6 +66,19 @@ export async function preflight(
   if (onJvm.id !== onGo.id || onJvm.created !== onGo.created) {
     throw new Error(
       'The JVM and Go services do not share a database; parity writes to neither',
+    );
+  }
+
+  const jvmProfiles = await profileRows(jvm, jvmToken, 'The JVM');
+  const goProfiles = await profileRows(go, goToken, 'The Go profile service');
+  if (jvmProfiles.length === 0 && goProfiles.length === 0) {
+    throw new Error(
+      'No profile exists, so nothing shows the Go profile service shares the JVM database; create one through the JVM first',
+    );
+  }
+  if (JSON.stringify(jvmProfiles) !== JSON.stringify(goProfiles)) {
+    throw new Error(
+      'The JVM and Go profile services do not share a database; parity writes to neither',
     );
   }
 }

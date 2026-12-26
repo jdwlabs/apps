@@ -15,7 +15,13 @@ function side(
     iss = NON,
     created = '2026-01-02T03:04:05.678Z',
     accepts = [NON],
-  }: { iss?: string; created?: string; accepts?: string[] } = {},
+    profiles = [{ id: 7, userId: 1, createdTime: '2026-01-03T00:00:00Z' }],
+  }: {
+    iss?: string;
+    created?: string;
+    accepts?: string[];
+    profiles?: unknown[];
+  } = {},
   sent: string[] = [],
 ): Side {
   const fetch = async (request: Request): Promise<Response> => {
@@ -28,6 +34,7 @@ function side(
     if (!accepts.some((i) => bearer === `Bearer ${token(i)}`)) {
       return Response.json({}, { status: 401 });
     }
+    if (pathname === '/api/profiles') return Response.json(profiles);
     return Response.json({ id: 1, createdTime: created });
   };
   return {
@@ -52,7 +59,7 @@ describe('preflight', () => {
     const sent: string[] = [];
     await preflight(side('jvm', {}, sent), side('go', {}, sent), input.admin);
     expect(writes(sent)).toEqual([]);
-    expect(sent.filter((s) => s.startsWith('jvm GET'))).toHaveLength(2);
+    expect(sent.filter((s) => s.startsWith('jvm GET'))).toHaveLength(3);
   });
 
   it.each([
@@ -69,6 +76,18 @@ describe('preflight', () => {
       {},
       { iss: 'http://identity:8080', accepts: ['http://identity:8080'] },
       /token issued by Go.*HTTP 401/,
+    ],
+    [
+      'the Go profile service is on another database',
+      {},
+      { profiles: [] },
+      /profile services do not share a database/,
+    ],
+    [
+      'no profile exists to show which database Go writes to',
+      { profiles: [] },
+      { profiles: [] },
+      /No profile exists/,
     ],
   ])('writes to neither side when %s', async (_name, jvm, go, message) => {
     const sent: string[] = [];
