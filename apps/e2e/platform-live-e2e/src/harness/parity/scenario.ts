@@ -13,6 +13,9 @@ export interface ScenarioInput {
   readonly runId: string;
   readonly admin: Credentials;
   readonly password: string;
+  // Hands the caller each side's cleanup to run again from a teardown, because
+  // a timed-out test never reaches the one here.
+  readonly defer?: (cleanUp: () => Promise<void>) => void;
 }
 
 interface Answer {
@@ -99,6 +102,9 @@ export async function runScenario(
 
   const users: number[] = [];
   let roleId: number | undefined;
+  let cleaning: Promise<void> | undefined;
+  const cleanUpOnce = () => (cleaning ??= cleanUp(admin, users, roleId));
+  input.defer?.(cleanUpOnce);
   try {
     const userId = idOf(
       await record(
@@ -390,7 +396,7 @@ export async function runScenario(
     );
     users.splice(users.indexOf(userId), 1);
   } finally {
-    await cleanUp(admin, users, roleId);
+    await cleanUpOnce();
   }
   return results;
 }
@@ -401,29 +407,36 @@ async function cleanUp(
   roleId: number | undefined,
 ): Promise<void> {
   const leaks: string[] = [];
-  const gone = (what: string, { status }: Response) => {
-    if (status !== 204 && status !== 404) leaks.push(`${what}: HTTP ${status}`);
+  // One failed delete must not leave the rows after it behind.
+  const remove = async (
+    what: string,
+    send: () => Promise<{ response: Response }>,
+  ) => {
+    try {
+      const { status } = (await send()).response;
+      if (status !== 204 && status !== 404) {
+        leaks.push(`${what}: HTTP ${status}`);
+      }
+    } catch (error) {
+      leaks.push(
+        `${what}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   };
   if (roleId !== undefined) {
-    gone(
-      `role ${roleId}`,
-      (
-        await admin.identity.DELETE('/api/roles/{roleId}', {
-          params: { path: { roleId } },
-        })
-      ).response,
+    await remove(`role ${roleId}`, () =>
+      admin.identity.DELETE('/api/roles/{roleId}', {
+        params: { path: { roleId } },
+      }),
     );
   }
   for (const userId of users) {
     const path = { params: { path: { userId } } };
-    gone(
-      `profile of user ${userId}`,
-      (await admin.profile.DELETE('/api/profiles/by-user/{userId}', path))
-        .response,
+    await remove(`profile of user ${userId}`, () =>
+      admin.profile.DELETE('/api/profiles/by-user/{userId}', path),
     );
-    gone(
-      `user ${userId}`,
-      (await admin.identity.DELETE('/api/users/{userId}', path)).response,
+    await remove(`user ${userId}`, () =>
+      admin.identity.DELETE('/api/users/{userId}', path),
     );
   }
   if (leaks.length > 0) {

@@ -161,6 +161,76 @@ describe('parity scenario', () => {
     expect(renderReport(rows)).toContain('INJECTED');
   });
 
+  it('attempts every delete and reports each failure', async () => {
+    const { side: healthy, sent } = side('jvm');
+    let fail = 0;
+    const broken: Side = {
+      label: 'jvm',
+      clients: (bearer) => {
+        const clients = healthy.clients(bearer);
+        // Stop mid-scenario with a role and two users still to remove.
+        clients.identity.use({
+          onRequest: ({ request }) => {
+            if (request.url.endsWith('/users/grant')) {
+              fail = 1;
+              throw new Error('stopped');
+            }
+            if (fail && request.method === 'DELETE') {
+              throw new Error(`refused ${fail++}`);
+            }
+            return undefined;
+          },
+        });
+        return clients;
+      },
+    };
+    const error: Error = await runScenario(broken, input).then(
+      () => {
+        throw new Error('resolved');
+      },
+      (e) => e,
+    );
+    expect(error.message).toMatch(/role \d+: refused 1/);
+    expect(error.message.match(/user \d+: refused/g)).toHaveLength(2);
+    // The profile client is healthy, so both of its deletes were still sent.
+    expect(
+      sent.filter((s) => s.startsWith('DELETE /api/profiles/by-user')),
+    ).toHaveLength(2);
+  });
+
+  it('lets a teardown remove what a hung run created', async () => {
+    const { side: healthy, sent } = side('jvm');
+    let reached!: () => void;
+    const hung = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const stuck: Side = {
+      label: 'jvm',
+      clients: (bearer) => {
+        const clients = healthy.clients(bearer);
+        clients.identity.use({
+          onRequest: ({ request }) => {
+            if (!request.url.endsWith('/users/grant')) return undefined;
+            reached();
+            return new Promise<undefined>(() => undefined);
+          },
+        });
+        return clients;
+      },
+    };
+    const deferred: (() => Promise<void>)[] = [];
+    void runScenario(stuck, {
+      ...input,
+      defer: (cleanUp) => deferred.push(cleanUp),
+    });
+    await hung;
+    await Promise.all(deferred.map((cleanUp) => cleanUp()));
+    expect(
+      sent.filter((s) => /^DELETE \/api\/users\/\d+$/.test(s)),
+    ).toHaveLength(2);
+    expect(sent.some((s) => /^DELETE \/api\/roles\/\d+$/.test(s))).toBe(true);
+  });
+
   it('creates nothing when the backend issues prd tokens', async () => {
     const prd = side('jvm', {
       iss: 'https://usersrole.prd.jdwlabs.com:443',
