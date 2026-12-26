@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { removeAccounts } from '../../harness/cleanup';
 import type { Credentials } from '../../harness/clients';
 import { deleteTestUser, expect, test as base } from '../../harness/fixtures';
@@ -6,10 +6,23 @@ import { userIdFromToken } from '../../harness/token';
 import { ephemeralEmail, generatePassword } from '../../harness/test-users';
 
 interface UiFixtures {
+  redactSnapshots: void;
   reserveSignUp: () => Credentials;
 }
 
 export const test = base.extend<UiFixtures>({
+  // A failed assertion carries its own snapshot of the page, input values
+  // included, which PLAYWRIGHT_NO_COPY_PROMPT does not suppress. Its own timeout
+  // keeps it running after a cleanup fixture has used up the teardown budget.
+  redactSnapshots: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use, testInfo) => {
+      await use();
+      for (const error of testInfo.errors) delete error.errorContext;
+    },
+    { auto: true, timeout: 5_000 },
+  ],
+
   // No browser page exists before the tag check passes.
   page: async ({ page, profile, guard }, use) => {
     void guard;
@@ -67,6 +80,20 @@ export const test = base.extend<UiFixtures>({
   },
 });
 
+// Playwright prints the argument of fill() in the call log of a failed or timed
+// out step, which reaches stdout and every report. Arguments of evaluate() are
+// not logged.
+export async function fillSecret(field: Locator, secret: string) {
+  await expect(field).toBeEditable();
+  await field.evaluate((element, value) => {
+    const input = element as HTMLInputElement;
+    input.focus();
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, secret);
+}
+
 export async function signInThroughUi(
   page: Page,
   credentials: Credentials,
@@ -75,9 +102,10 @@ export async function signInThroughUi(
   await page
     .locator('[data-cy="email-address-field"] input')
     .fill(credentials.emailAddress);
-  await page
-    .locator('[data-cy="password-field"] input')
-    .fill(credentials.password);
+  await fillSecret(
+    page.locator('[data-cy="password-field"] input'),
+    credentials.password,
+  );
   await page.locator('button[data-cy="sign-in-button"]').click();
   await expect(
     page.locator('[data-cy="account-menu-button"]'),
