@@ -477,7 +477,7 @@ jobs:
         # Tagging is irreversible and images follow it; finding out the release
         # App cannot reach the deployments repo only after both leaves a
         # published image that nothing deploys.
-        uses: jdwlabs/.github/actions/bump-app-version@d5c24e35745d14b10f26ce28cd42bc3ae6ef4da3 # main as of 2026-12-18 (jdwlabs/.github has no tagged releases)
+        uses: jdwlabs/.github/actions/bump-app-version@b525bb8ec81950cb05a6ce920bb6211b9d3b7d4b # main as of 2026-12-25 (jdwlabs/.github has no tagged releases)
         with:
           verify-only: 'true'
           deployments-repo: jdwlabs/deployments
@@ -627,7 +627,7 @@ jobs:
         run: pnpm exec nx run "$PROJECT":build-image
       - if: ${{ matrix['update-app'] == true }}
         name: Update Deployments Chart
-        uses: jdwlabs/.github/actions/bump-app-version@d5c24e35745d14b10f26ce28cd42bc3ae6ef4da3 # main as of 2026-12-18 (jdwlabs/.github has no tagged releases)
+        uses: jdwlabs/.github/actions/bump-app-version@b525bb8ec81950cb05a6ce920bb6211b9d3b7d4b # main as of 2026-12-25 (jdwlabs/.github has no tagged releases)
         with:
           chart-path: charts/${{ matrix.project }}/Chart.yaml
           version: ${{ matrix.version }}
