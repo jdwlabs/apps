@@ -7,15 +7,15 @@ The application code of jdwlabs in one Nx monorepo: Angular micro-frontends load
 
 ## What's inside
 
-| Path             | Contents                                                                                                                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/frontend/` | `container`, the shell, and the `authui`, `usersui` and `rolesui` remotes it loads through Module Federation                                                                           |
-| `apps/backend/`  | Go services: `identity-service`, `profile-service`, `servicediscovery`, `ai-sre-relay` and two Prometheus exporters; `usersrole` (Spring Boot), which the first two are replacing      |
-| `apps/database/` | `authdb`, the PostgreSQL image and schema of the auth database                                                                                                                         |
-| `apps/e2e/`      | Playwright suites: `platform-e2e` against mocked backends, `platform-live-e2e` against a deployed environment                                                                          |
-| `libs/`          | Shared code, grouped by app or `shared`, then by type: `feature`, `data-access`, `ui`, `util`. The allowed imports are in [docs/conventions.md](docs/conventions.md#module-boundaries) |
-| `tools/`         | Code that needs Nx to run: release, module federation and test helpers, plus the Docker dev agent                                                                                      |
-| `scripts/`       | Shell scripts and the local Docker stack                                                                                                                                               |
+| Path             | Contents                                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/frontend/` | `container`, the shell, and the `authui`, `usersui` and `rolesui` remotes it loads through Module Federation                                                                                                                        |
+| `apps/backend/`  | Go services: `identity-service`, `profile-service`, `servicediscovery`, `ai-sre-relay` and two Prometheus exporters; `usersrole` (Spring Boot), which the first two are replacing                                                   |
+| `apps/database/` | `authdb`, the PostgreSQL image and schema of the auth database                                                                                                                                                                      |
+| `apps/e2e/`      | Playwright suites: `platform-e2e` against mocked backends, `platform-live-e2e` against a deployed environment                                                                                                                       |
+| `libs/`          | Shared code under `frontend` or `backend`, then by app or `shared`; frontend libs are split into `feature`, `data-access`, `ui` and `util`. The allowed imports are in [docs/conventions.md](docs/conventions.md#module-boundaries) |
+| `tools/`         | Code that needs Nx to run: release, module federation, test helpers and workspace checks, plus the Docker dev agent                                                                                                                 |
+| `scripts/`       | Shell scripts and the local Docker stack                                                                                                                                                                                            |
 
 How the pieces talk to each other: [docs/architecture.md](docs/architecture.md).
 
@@ -25,7 +25,8 @@ You need Node.js, [pnpm](https://pnpm.io/), Go, JDK 21 and Docker. Details are i
 
 ```bash
 pnpm install --frozen-lockfile
-docker compose -f scripts/docker/compose.yaml up -d   # local stack
+export UR_JWT_SECRET_KEY=$(openssl rand -base64 32)   # usersrole signs tokens with it
+docker compose -f scripts/docker/compose.yaml up -d   # local stack from published images
 
 pnpm exec nx show projects                            # list everything
 pnpm exec nx run <project>:<target>                   # e.g. container:build
