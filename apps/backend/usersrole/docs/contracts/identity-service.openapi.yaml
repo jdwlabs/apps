@@ -342,10 +342,9 @@ paths:
       operationId: updateUser
       summary: Replace a user's email address and password.
       description: |
-        The request body is the same `UserRequestDTO` as registration, and both
-        fields are required, so every update rewrites the bcrypt hash. A client
-        that wants to change only the email address must resend the password.
-        Frozen as-is.
+        The request body is `UserUpdateRequestDTO`: the registration fields,
+        both required, so every update rewrites the bcrypt hash. A client that
+        wants to change only the email address must resend the password.
 
         Updating to an email address another user already holds violates
         `users_email_address_key` and surfaces as 500, not 409 — the unique
@@ -361,7 +360,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UserRequestDTO'
+              $ref: '#/components/schemas/UserUpdateRequestDTO'
       responses:
         '200':
           description: The updated user.
@@ -1058,7 +1057,7 @@ components:
   schemas:
     UserRequestDTO:
       type: object
-      description: The registration, creation and update body. Both fields are required on all three.
+      description: The registration and creation body, and the base of the update body. Both fields are required.
       x-transcription-correction:
         corrected: |
           `emailAddress` is validated by the pattern below **and** by the address
@@ -1117,6 +1116,20 @@ components:
             bcrypt-encoded.
           pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`])[A-Za-z\\d!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`]{8,}$"
       required: [emailAddress, password]
+
+    UserUpdateRequestDTO:
+      description: The update body.
+      allOf:
+        - $ref: '#/components/schemas/UserRequestDTO'
+        - type: object
+          properties:
+            currentPassword:
+              type: string
+              writeOnly: true
+              description: |
+                The signed-in caller's own password, also when an admin updates
+                another user. No password rules apply to it. Optional while no
+                backend reads it.
 
     AuthResponseDTO:
       type: object
