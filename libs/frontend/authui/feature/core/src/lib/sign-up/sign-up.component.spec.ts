@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SignUpComponent } from './sign-up.component';
 import { ActivatedRoute } from '@angular/router';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ENVIRONMENT } from '@jdw/frontend-shared-util';
@@ -15,7 +14,7 @@ describe('SignUpComponent', () => {
   beforeEach(async () => {
     environment['PUBLIC_SIGN_UP_ENABLED'] = 'true';
     await TestBed.configureTestingModule({
-      imports: [SignUpComponent, NoopAnimationsModule],
+      imports: [SignUpComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

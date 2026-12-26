@@ -4,7 +4,6 @@ import { ActivatedRoute } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ENVIRONMENT } from '@jdw/frontend-shared-util';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 describe('AddressComponent', () => {
   let component: AddressComponent;
@@ -12,7 +11,7 @@ describe('AddressComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AddressComponent, NoopAnimationsModule],
+      imports: [AddressComponent],
       providers: [
         {
           provide: ActivatedRoute,

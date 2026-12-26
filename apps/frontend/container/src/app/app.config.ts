@@ -3,7 +3,6 @@ import {
   inject,
   provideAppInitializer,
 } from '@angular/core';
-import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ENVIRONMENT, ThemeService } from '@jdw/frontend-shared-util';
 import config from '../config.json';
@@ -15,7 +14,6 @@ import { MAT_DIALOG_DEFAULT_OPTIONS } from '@angular/material/dialog';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideHttpClient(withXhr()),
-    provideAnimations(),
     provideRouter(appRoutes),
     {
       provide: ENVIRONMENT,

@@ -8,7 +8,6 @@ import {
   TestRequest,
 } from '@angular/common/http/testing';
 import { ENVIRONMENT } from '@jdw/frontend-shared-util';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 describe('ProfileComponent', () => {
   let component: ProfileComponent;
@@ -17,7 +16,7 @@ describe('ProfileComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ProfileComponent, NoopAnimationsModule],
+      imports: [ProfileComponent],
       providers: [
         {
           provide: ActivatedRoute,
