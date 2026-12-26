@@ -153,8 +153,9 @@ first line in that color. The alert embed keeps its own color, which says how
 severe the alert is or that it resolved.
 
 Colors come from `TENANT_REPO` and are re-read hourly, so a change to a
-`brandColor` needs no relay release. If they cannot be read, the last known
-ones are used and the relay tries again after 10 minutes. Loading happens in the
+`brandColor` needs no relay release. If GitHub cannot be read, the last known
+ones are used and the relay tries again after 10 minutes. A `tenant.yaml` that
+is itself unreadable or invalid leaves that tenant unmarked. Loading happens in the
 background, so GitHub never delays a notice or a ticket. An alert with no known
 tenant is posted unmarked, as is one that arrives before the first load ends.
 

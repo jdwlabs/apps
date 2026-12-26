@@ -181,10 +181,11 @@ func TestTenantOfNeverWaitsForALoad(t *testing.T) {
 func TestTenantDirectorySkipsBadEntries(t *testing.T) {
 	d, _ := newTestDirectory(t, &tenantRepo{
 		files: map[string]string{
-			"good":   "name: good\nbrandColor: \"#000001\"\n",
-			"broken": "name: [\n",
-			"spaced": "name: two words\nbrandColor: \"#000002\"\nnamespaces:\n  - name: spaced-prd\n",
-			"nofile": "",
+			"good":    "name: good\nbrandColor: \"#000001\"\n",
+			"broken":  "name: [\n",
+			"spaced":  "name: two words\nbrandColor: \"#000002\"\nnamespaces:\n  - name: spaced-prd\n",
+			"nofile":  "",
+			"unnamed": "name: unnamed\nbrandColor: \"#000003\"\nnamespaces:\n  - name: \"\"\n",
 		},
 		missing: "nofile",
 	})
@@ -193,6 +194,9 @@ func TestTenantDirectorySkipsBadEntries(t *testing.T) {
 	}
 	if b, ok := loaded(d, labelled("namespace", "spaced-prd")); ok {
 		t.Errorf("a name Jira would refuse as a label was accepted: %q", b.Name)
+	}
+	if b, ok := loaded(d, labelled()); ok {
+		t.Errorf("an alert with no namespace was given to %q", b.Name)
 	}
 }
 
