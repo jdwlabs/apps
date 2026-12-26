@@ -167,7 +167,10 @@ func (d *tenantDirectory) load(ctx context.Context) (byName, byNamespace map[str
 		b := tenantBrand{Name: t.Name, Color: color}
 		byName[t.Name] = b
 		for _, ns := range t.Namespaces {
-			byNamespace[ns.Name] = b
+			// An unnamed entry would claim every alert that has no namespace.
+			if ns.Name != "" {
+				byNamespace[ns.Name] = b
+			}
 		}
 	}
 	return byName, byNamespace, nil
