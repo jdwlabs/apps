@@ -72,7 +72,7 @@ describe('ProfileComponent', () => {
     });
 
     it('requires birthdate', () => {
-      component.form.get('birthdate')!.setValue('');
+      component.form.get('birthdate')!.setValue(null);
       expect(component.form.get('birthdate')!.hasError('required')).toBe(true);
     });
 
@@ -182,7 +182,26 @@ describe('ProfileComponent', () => {
 
     it('stores a typed date on the selected calendar day', () => {
       const adapter = fixture.debugElement.injector.get(DateAdapter);
-      expectStoredBirthdate(adapter.parse('2024-03-10'));
+      expectStoredBirthdate(adapter.parse('2024-03-10', null));
+    });
+
+    it('restores the loaded date on reset', () => {
+      flushProfileLookup(
+        {
+          id: 1,
+          firstName: 'John',
+          middleName: null,
+          lastName: 'Doe',
+          birthdate: '1990-01-01',
+          userId: 1,
+        },
+        { status: 200, statusText: 'OK' },
+      );
+      component.form.get('birthdate')!.setValue(new Date(2024, 2, 10));
+      component.onReset();
+      expect(component.form.get('birthdate')!.value).toEqual(
+        new Date(1990, 0, 1),
+      );
     });
   });
 });
