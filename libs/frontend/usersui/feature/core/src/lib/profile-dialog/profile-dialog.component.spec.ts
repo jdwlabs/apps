@@ -3,7 +3,6 @@ import { DialogData, ProfileDialogComponent } from './profile-dialog.component';
 import { Profile } from '@jdw/frontend-shared-util';
 import { FormBuilder } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 const mockData: DialogData & Profile = {
   title: 'Delete User',
@@ -56,7 +55,7 @@ describe('ProfileDialogComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ProfileDialogComponent, NoopAnimationsModule],
+      imports: [ProfileDialogComponent],
       providers: [
         FormBuilder,
         { provide: MAT_DIALOG_DATA, useValue: mockData },

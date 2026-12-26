@@ -4,7 +4,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ENVIRONMENT } from '@jdw/frontend-shared-util';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 describe('AccountComponent', () => {
   let component: AccountComponent;
@@ -12,7 +11,7 @@ describe('AccountComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AccountComponent, NoopAnimationsModule],
+      imports: [AccountComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

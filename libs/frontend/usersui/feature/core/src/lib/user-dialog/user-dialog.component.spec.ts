@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DialogData, UserDialogComponent } from './user-dialog.component';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { FormBuilder } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { User } from '@jdw/frontend-shared-util';
@@ -74,7 +73,7 @@ describe('UserDialogComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [UserDialogComponent, NoopAnimationsModule],
+      imports: [UserDialogComponent],
       providers: [
         FormBuilder,
         { provide: MAT_DIALOG_DATA, useValue: mockData },
