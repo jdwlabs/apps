@@ -24,11 +24,25 @@ export function parityTargets(
     }
     return value.replace(/\/$/, '');
   };
-  return {
+  const targets = {
     jvm: url('E2E_PARITY_JVM_URL'),
     goIdentity: url('E2E_PARITY_GO_IDENTITY_URL'),
     goProfile: url('E2E_PARITY_GO_PROFILE_URL'),
   };
+  const jvm = endpoint(targets.jvm);
+  if ([targets.goIdentity, targets.goProfile].map(endpoint).includes(jvm)) {
+    throw new Error(
+      'E2E_PARITY_JVM_URL and a Go URL name the same backend; it would match itself',
+    );
+  }
+  return targets;
+}
+
+function endpoint(value: string): string {
+  const { href } = new URL(value);
+  return href
+    .replace(/\/\/(127\.0\.0\.1|\[::1\])(?=[:/])/, '//localhost')
+    .replace(/\/+$/, '');
 }
 
 // A port-forward hides which environment is behind it; the token's issuer does
