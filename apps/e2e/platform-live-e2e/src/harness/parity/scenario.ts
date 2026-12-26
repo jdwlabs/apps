@@ -84,6 +84,9 @@ export async function runScenario(
     return data;
   };
 
+  // A refused delete leaves its row for the cleanup to remove.
+  const deleted = () => results.at(-1)?.status === 204;
+
   const anonymous = side.clients();
   // The admin first: on the wrong environment it cannot log in, and nothing
   // has been created yet.
@@ -364,7 +367,7 @@ export async function runScenario(
       'deleteRole',
       admin.identity.DELETE('/api/roles/{roleId}', rolePath),
     );
-    roleId = undefined;
+    if (deleted()) roleId = undefined;
 
     await record(
       'delete the profile by id',
@@ -394,7 +397,7 @@ export async function runScenario(
       'deleteUser',
       user.identity.DELETE('/api/users/{userId}', self),
     );
-    users.splice(users.indexOf(userId), 1);
+    if (deleted()) users.splice(users.indexOf(userId), 1);
   } finally {
     await cleanUpOnce();
   }

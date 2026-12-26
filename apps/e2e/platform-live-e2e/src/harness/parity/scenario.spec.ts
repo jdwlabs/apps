@@ -198,6 +198,36 @@ describe('parity scenario', () => {
     ).toHaveLength(2);
   });
 
+  it('removes in cleanup the role and user whose delete was refused', async () => {
+    const { side: healthy, sent } = side('jvm');
+    const refusals = [/\/api\/roles\/\d+$/, /\/api\/users\/\d+$/];
+    const flaky: Side = {
+      label: 'jvm',
+      clients: (bearer) => {
+        const clients = healthy.clients(bearer);
+        clients.identity.use({
+          onRequest: ({ request }) => {
+            const i = refusals.findIndex(
+              (r) => request.method === 'DELETE' && r.test(request.url),
+            );
+            if (i < 0) return undefined;
+            refusals.splice(i, 1);
+            return new Response(null, { status: 500 });
+          },
+        });
+        return clients;
+      },
+    };
+    const results = await runScenario(flaky, input);
+    expect(results.filter((r) => r.status === 500).map((r) => r.step)).toEqual([
+      'delete the role',
+      'delete self',
+    ]);
+    // The refused ones never reached the backend, so these are the retries.
+    expect(sent.filter((s) => /^DELETE \/api\/roles/.test(s))).toHaveLength(1);
+    expect(sent.filter((s) => /^DELETE \/api\/users/.test(s))).toHaveLength(2);
+  });
+
   it('lets a teardown remove what a hung run created', async () => {
     const { side: healthy, sent } = side('jvm');
     let reached!: () => void;
