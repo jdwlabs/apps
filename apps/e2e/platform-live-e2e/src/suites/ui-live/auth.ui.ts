@@ -1,6 +1,6 @@
 import { PRD_SAFE } from '../../harness/tags';
 import { seededCredentials } from '../../harness/test-users';
-import { expect, signInThroughUi, test } from './fixtures';
+import { expect, fillSecret, signInThroughUi, test } from './fixtures';
 
 test.describe('authui', () => {
   test(
@@ -28,9 +28,10 @@ test.describe('authui', () => {
     await page
       .locator('[data-cy="email-address-field"] input')
       .fill(nobody.emailAddress);
-    await page
-      .locator('[data-cy="password-field"] input')
-      .fill(nobody.password);
+    await fillSecret(
+      page.locator('[data-cy="password-field"] input'),
+      nobody.password,
+    );
     const answered = page.waitForResponse((r) =>
       r.url().endsWith('/auth/authenticate'),
     );
@@ -52,12 +53,14 @@ test.describe('authui', () => {
     await page
       .locator('[data-cy="email-address-field"] input')
       .fill(credentials.emailAddress);
-    await page
-      .locator('[data-cy="password-field"] input')
-      .fill(credentials.password);
-    await page
-      .locator('[data-cy="confirm-password-field"] input')
-      .fill(credentials.password);
+    await fillSecret(
+      page.locator('[data-cy="password-field"] input'),
+      credentials.password,
+    );
+    await fillSecret(
+      page.locator('[data-cy="confirm-password-field"] input'),
+      credentials.password,
+    );
     const registered = page.waitForResponse(
       (r) => r.url().endsWith('/auth/user') && r.request().method() === 'POST',
     );

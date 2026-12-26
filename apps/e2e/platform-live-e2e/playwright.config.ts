@@ -10,6 +10,10 @@ process.env['E2E_RUN_ID'] ??= newRunId();
 const reportDir =
   process.env['E2E_REPORT_DIR'] ?? '../../../dist/platform-live-e2e';
 
+// The snapshot Playwright adds to error-context.md on failure includes the value
+// of every input, passwords among them.
+process.env['PLAYWRIGHT_NO_COPY_PROMPT'] = '1';
+
 const profile = resolveProfile(process.env);
 const { grep, grepInvert } = gateFilter(profile);
 
@@ -38,6 +42,9 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         baseURL: profile.uiBaseUrl,
         screenshot: 'only-on-failure',
+        // A trace records request bodies and call arguments, so it would hold
+        // the passwords and tokens.
+        trace: 'off',
       },
     },
     // On demand. Both refuse prd and need their own variables set, so a run of
