@@ -1,160 +1,60 @@
 # Apps
 
-[![CI](https://github.com/jdwlabs/apps/actions/workflows/ci.yml/badge.svg)](https://github.com/jdwlabs/apps/actions/workflows/ci.yml)
-![Java](https://img.shields.io/badge/Java-21-blue)
-![Go](https://img.shields.io/badge/Go-1.23-blue)
-![Node](https://img.shields.io/badge/Node-24-blue)
-![Nx](https://img.shields.io/badge/Nx-22-blue)
-![Playwright](https://img.shields.io/badge/Playwright-1.60-blue)
-![Angular](https://img.shields.io/badge/Angular-21-blue)
+[![CI](https://github.com/jdwlabs/apps/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jdwlabs/apps/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-PolyForm%20NonCommercial%201.0-blue)](https://polyformproject.org/licenses/noncommercial/1.0.0/)
 
-This is a multi-language, multi-project repository that houses all code, configuration, and tooling. This repository is
-organized into three main directories:
+The application code of jdwlabs in one Nx monorepo: Angular micro-frontends loaded at runtime, Go services, and the tools that watch the homelab cluster they run on.
 
-- **apps**: Contains full application code for both frontends and backends.
-- **libs**: Contains reusable libraries, grouped by type:
-  - **feature**: Components and views specific to a feature or domain.
-  - **data-access**: Logic for communicating with backends, APIs, or databases.
-  - **util**: Common utilities, helper functions, and shared models.
-  - **ui**: Reusable UI components, theming, and styling.
-- **tools**: Contains scripts and configuration for versioning, formatting, Docker orchestration, and CI/CD.
+## What's inside
 
-## Directory Structure
+| Path             | Contents                                                                                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/frontend/` | `container`, the shell, and the `authui`, `usersui` and `rolesui` remotes it loads through Module Federation                                                                           |
+| `apps/backend/`  | Go services: `identity-service`, `profile-service`, `servicediscovery`, `ai-sre-relay` and two Prometheus exporters; `usersrole` (Spring Boot), which the first two are replacing      |
+| `apps/database/` | `authdb`, the PostgreSQL image and schema of the auth database                                                                                                                         |
+| `apps/e2e/`      | Playwright suites: `platform-e2e` against mocked backends, `platform-live-e2e` against a deployed environment                                                                          |
+| `libs/`          | Shared code, grouped by app or `shared`, then by type: `feature`, `data-access`, `ui`, `util`. The allowed imports are in [docs/conventions.md](docs/conventions.md#module-boundaries) |
+| `tools/`         | Code that needs Nx to run: release, module federation and test helpers, plus the Docker dev agent                                                                                      |
+| `scripts/`       | Shell scripts and the local Docker stack                                                                                                                                               |
 
-```
-.
-├── apps/                    # Complete applications
-│   ├── frontend/            # Angular micro-frontends
-│   │   ├── container/
-│   │   ├── authui/
-│   │   ├── usersui/
-│   │   └── rolesui/
-│   ├── backend/             # Go + Spring Boot services
-│   │   ├── servicediscovery/
-│   │   └── usersrole/
-│   ├── database/            # DB migrations
-│   │   └── authdb/
-│   └── e2e/                 # Playwright end-to-end tests
-│       └── platform-e2e/
-│
-├── libs/                    # Reusable libraries
-│   ├── frontend/            # Angular shared libs
-│   │   ├── authui/
-│   │   │   ├── feature/
-│   │   │   └── util/
-│   │   ├── container/
-│   │   │   ├── feature/
-│   │   │   └── util/
-│   │   ├── rolesui/
-│   │   │   ├── feature/
-│   │   │   └── util/
-│   │   ├── usersui/
-│   │   │   ├── feature/
-│   │   │   ├── data-access/
-│   │   │   └── util/
-│   │   └── shared/          # Cross-app frontend shared
-│   │       ├── ui/
-│   │       ├── util/
-│   │       └── data-access/
-│   └── backend/             # Go shared libs
-│       └── shared/
-│           └── util/
-│
-└── tools/                   # Monorepo tooling
-```
+How the pieces talk to each other: [docs/architecture.md](docs/architecture.md).
 
-### Key Structural Principles:
+## Quick start
 
-- **Role-Based Grouping**: Top-level organization by role (`frontend`, `backend`, `e2e`, `database`).
-- **App-Specific Isolation**: Libraries scoped to specific applications.
-- **Shared Code Hierarchy**:
-  - **App-Scoped**: Only used by one application (e.g., `frontend/usersui/*`).
-  - **Frontend-Shared**: Shared across Angular apps (e.g., `frontend/shared/*`).
-- **Library Types**:
-  - `feature/`: Domain-specific components and logic.
-  - `data-access/`: API/backend communication.
-  - `util/`: Helper functions and utilities.
-  - `ui/`: Reusable UI components.
-
-## 🚀 Running Tasks
-
-Execute tasks with Nx using the following syntax:
+You need Node.js, [pnpm](https://pnpm.io/), Go, JDK 21 and Docker. Details are in [docs/onboarding.md](docs/onboarding.md).
 
 ```bash
-npx nx <target> <project> [options]
+pnpm install --frozen-lockfile
+docker compose -f scripts/docker/compose.yaml up -d   # local stack
+
+pnpm exec nx show projects                            # list everything
+pnpm exec nx run <project>:<target>                   # e.g. container:build
+pnpm exec nx affected -t lint test                    # check what you changed
+pnpm exec nx graph                                    # see how projects connect
 ```
 
-**Examples:**
+## Worth a look
 
-- Build the `frontend-usersui-data-access` library:
+- [`apps/backend/ai-sre-relay`](apps/backend/ai-sre-relay/README.md) - Turns each firing alert into an AI investigation, a Jira ticket and, within strict guards, a remediation pull request.
+- [`apps/backend/servicediscovery`](apps/backend/servicediscovery/README.md) - Tells the shell which micro-frontends exist, so adding one needs no shell release.
+- [docs/workflows.md](docs/workflows.md) - Independent releases per project, where the git tag is the only record of a version.
 
-  ```bash
-  npx nx build frontend-usersui-data-access
-  ```
+The licence allows noncommercial use only.
 
-- Run multiple targets:
+## Docs
 
-  ```bash
-  npx nx run-many -t <target1> <target2>
-  ```
+- [Onboarding](docs/onboarding.md)
+- [Architecture](docs/architecture.md)
+- [Conventions](docs/conventions.md)
+- [Workflows and releases](docs/workflows.md)
+- [Theming](docs/theming.md)
+- [Contributing](CONTRIBUTING.md)
 
-- Filter specific projects:
+## About jdwlabs
 
-  ```bash
-  npx nx run-many -t <target1> <target2> -p <proj1> <proj2>
-  ```
+jdwlabs is a self-hosted platform on a homelab Kubernetes cluster, built in the open across four repositories:
 
-Learn more at [Nx Documentation](https://nx.dev/features/run-tasks).
-
-## 🌐 Explore the Project Graph
-
-Generate an interactive visualization of the workspace dependencies:
-
-```bash
-npx nx graph
-```
-
-This graph helps you understand how projects are connected and see which tasks can be executed. See more
-at [NX Explore Graph](https://nx.dev/core-features/explore-graph).
-
-## 📦 Deployment & Infrastructure
-
-### App Deployment
-
-Helm charts and Argo CD configurations for the applications live in:
-
-- **Deployments**: [https://github.com/jdwlabs/deployments](https://github.com/jdwlabs/deployments)
-
-### Platform & Infrastructure
-
-Cluster configuration, Terraform, and tenant definitions live in:
-
-- **Infrastructure**: [https://github.com/jdwlabs/infrastructure](https://github.com/jdwlabs/infrastructure)
-- **Platform**: [https://github.com/jdwlabs/platform](https://github.com/jdwlabs/platform)
-
-## 📚 Library Overview
-
-The monorepo organizes libraries by type to encourage reuse and maintainability:
-
-- **Feature Libraries**: Provide UI components and feature-specific logic (e.g., `frontend-usersui-feature-core`).
-- **Data-Access Libraries**: Encapsulate API communication and business logic (e.g., `frontend-usersui-data-access`).
-- **Util Libraries**: Offer shared TypeScript utilities, helper functions, and models (e.g., `frontend-shared-util`).
-- **UI Libraries**: Supply reusable UI components and theming (e.g., `frontend-shared-ui`).
-
-## ✨ Additional Resources
-
-- **NX Documentation**: [https://nx.dev/](https://nx.dev/)
-- **Deployments**: [https://github.com/jdwlabs/deployments](https://github.com/jdwlabs/deployments)
-- **Infrastructure**: [https://github.com/jdwlabs/infrastructure](https://github.com/jdwlabs/infrastructure)
-- **Platform**: [https://github.com/jdwlabs/platform](https://github.com/jdwlabs/platform)
-- **Docker Hub Images**: [https://hub.docker.com/u/jdwlabs](https://hub.docker.com/u/jdwlabs)
-
-## 📌 About This Workspace
-
-This monorepo leverages Nx for efficient task management and CI/CD across multiple languages and projects, promoting
-code reuse and maintainability.
-
-### **Maintainer:**
-
-- Jake Willmsen
+- [infrastructure](https://github.com/jdwlabs/infrastructure) - Terraform and `talops`, which provision the machines and the Talos cluster
+- [platform](https://github.com/jdwlabs/platform) - The GitOps platform on that cluster: tenants, shared services and policy
+- [deployments](https://github.com/jdwlabs/deployments) - Helm charts and Argo CD configuration that deploy these apps
+- **apps** (this repository) - The applications themselves, published as [Docker images](https://hub.docker.com/u/jdwlabs)
