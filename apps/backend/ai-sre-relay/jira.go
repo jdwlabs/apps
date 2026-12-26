@@ -81,6 +81,7 @@ type JiraClient struct {
 	// in-process, so a restart resets it, but the interval still caps the rate.
 	noisy      map[IssueKey]noisyState
 	dataloss   datalossPolicy
+	tenants    tenantLookup          // nil files tickets unmarked
 	escalated  map[IssueKey]struct{} // tickets already raised to data-loss priority; guarded by mu
 	now        func() time.Time
 	suppressed *atomic.Int64
@@ -102,6 +103,11 @@ func withDoneStatus(name string) jiraOption {
 // raised to High and labelled for a human.
 func withDatalossPolicy(p datalossPolicy) jiraOption {
 	return func(j *JiraClient) { j.dataloss = p }
+}
+
+// withJiraTenants marks each new ticket with its alert's tenant.
+func withJiraTenants(t tenantLookup) jiraOption {
+	return func(j *JiraClient) { j.tenants = t }
 }
 
 // countSuppressedWith routes the count of withheld comments to a metric.
@@ -814,12 +820,21 @@ func (j *JiraClient) create(ctx context.Context, a Alert, an Analysis) (IssueKey
 	if al := j.alertLabel(a); al != "" {
 		labels = append(labels, al)
 	}
+	description := adfDoc(an.RootCause)
+	if j.tenants != nil {
+		if b, ok := j.tenants.TenantOf(ctx, a); ok {
+			// Jira labels have no color, so the label makes a tenant's tickets
+			// searchable and the first line of the description shows the color.
+			labels = append(labels, "tenant-"+b.Name)
+			description["content"] = append([]any{adfTenant(b)}, description["content"].([]any)...)
+		}
+	}
 	create := map[string]any{
 		"fields": map[string]any{
 			"project":     map[string]string{"key": j.projectKey},
 			"issuetype":   map[string]string{"name": j.issueType},
 			"summary":     "AI-SRE: " + a.Name(),
-			"description": adfDoc(an.RootCause),
+			"description": description,
 			"labels":      labels,
 		},
 	}
@@ -929,6 +944,21 @@ func adfDoc(text string) map[string]any {
 		"content": []any{map[string]any{
 			"type":    "paragraph",
 			"content": []any{map[string]any{"type": "text", "text": text}},
+		}},
+	}
+}
+
+// adfTenant is a one-line paragraph naming the tenant in its brand color.
+func adfTenant(b tenantBrand) map[string]any {
+	return map[string]any{
+		"type": "paragraph",
+		"content": []any{map[string]any{
+			"type": "text",
+			"text": "■ Tenant: " + b.Name,
+			"marks": []any{map[string]any{
+				"type":  "textColor",
+				"attrs": map[string]any{"color": b.Hex()},
+			}},
 		}},
 	}
 }
