@@ -36,11 +36,11 @@ export class DateOnlyNativeDateAdapter extends NativeDateAdapter {
     return super.parse(value);
   }
 
-  override format(date: Date, displayFormat: Object): string {
+  override format(date: Date, displayFormat: unknown): string {
     if (displayFormat === dateFormats.display.dateInput) {
       return formatDateOnly(date);
     }
-    return super.format(date, displayFormat);
+    return super.format(date, displayFormat as object);
   }
 }
 
