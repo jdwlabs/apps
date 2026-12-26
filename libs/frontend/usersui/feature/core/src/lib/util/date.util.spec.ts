@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Injector } from '@angular/core';
 import { MAT_DATE_LOCALE } from '@angular/material/core';
 import {
@@ -11,8 +11,18 @@ import {
 } from './date.util';
 
 describe('date-only values', () => {
-  it('keeps a picked date on its calendar day in US time zones', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Behind UTC, reading a UTC date locally loses a day; ahead of UTC, writing
+  // a local date as UTC does.
+  it.each([
+    ['America/Chicago', 360],
+    ['Europe/Paris', -60],
+  ])('keeps the calendar day in %s', (zone, offset) => {
+    vi.stubEnv('TZ', zone);
+    expect(new Date(2024, 2, 9).getTimezoneOffset()).toBe(offset);
     expect(formatDateOnly(new Date(2024, 2, 10))).toBe('2024-03-10');
+    expect(formatDateOnly(parseDateOnly('2024-03-10'))).toBe('2024-03-10');
   });
 
   it('parses the displayed typed format as a local calendar date', () => {

@@ -61,6 +61,14 @@ describe('ProfileComponent', () => {
   });
 
   describe('form validation', () => {
+    function typeBirthdate(text: string) {
+      const input: HTMLInputElement = fixture.nativeElement.querySelector(
+        'input[formControlName="birthdate"]',
+      );
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    }
+
     it('requires firstName', () => {
       component.form.get('firstName')!.setValue('');
       expect(component.form.get('firstName')!.hasError('required')).toBe(true);
@@ -74,6 +82,26 @@ describe('ProfileComponent', () => {
     it('requires birthdate', () => {
       component.form.get('birthdate')!.setValue(null);
       expect(component.form.get('birthdate')!.hasError('required')).toBe(true);
+    });
+
+    it.each(['2024-02-30', 'not a date'])(
+      'reports typed text %s as an invalid date',
+      (text) => {
+        typeBirthdate(text);
+        const control = component.form.get('birthdate')!;
+        expect(control.hasError('matDatepickerParse')).toBe(true);
+        expect(component.getErrorMessage('birthdate')).toBe(
+          'Birthdate must be a valid date',
+        );
+      },
+    );
+
+    it('reports a cleared birthdate as required', () => {
+      typeBirthdate('2024-03-10');
+      typeBirthdate('');
+      expect(component.getErrorMessage('birthdate')).toBe(
+        'Birthdate is required',
+      );
     });
 
     it('middleName is optional', () => {
