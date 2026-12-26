@@ -30,5 +30,15 @@ export default defineConfig({
   use: { trace: 'retain-on-failure' },
   projects: [
     { name: 'api-gate', testMatch: 'api-gate/**/*.gate.ts', grep, grepInvert },
+    // On demand. It refuses prd and needs its own variables set, so a run of
+    // every project sends nothing from it by accident.
+    {
+      name: 'parity',
+      testMatch: 'parity/**/*.parity.ts',
+      retries: 0,
+      timeout: 180_000,
+      // A trace would hold the tokens of both backends.
+      use: { trace: 'off' },
+    },
   ],
 });
