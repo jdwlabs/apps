@@ -13,7 +13,7 @@ import (
 // contractPath is the frozen document this service is built against. Reading it
 // rather than restating it is what makes the suite below a drift check: an
 // operation added, removed or re-authorized there fails here.
-const contractPath = "../usersrole/docs/contracts/identity-service.openapi.yaml"
+const contractPath = "../../../docs/contracts/identity-service.openapi.yaml"
 
 // operationCount is stated separately from the parsed set so that a scanner
 // which silently stops matching cannot leave every comparison below passing

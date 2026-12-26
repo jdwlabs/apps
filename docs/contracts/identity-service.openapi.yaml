@@ -15,7 +15,7 @@ info:
     type below was transcribed from the handler bodies and the
     `GlobalExceptionHandler`. `docs/contracts/README.md` lists every deviation
     from the served document and why it is there, and
-    `scripts/check-contract-drift.mjs` fails the build when a deviation appears
+    `apps/backend/usersrole/scripts/check-contract-drift.mjs` fails the build when a deviation appears
     that is not on that list.
 
     Not everything here is a transcription. Five behaviours differ from what runs

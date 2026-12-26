@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @Tag("fast")
 class AuthorizationContractParityTests {
-    private static final Path CONTRACTS = Path.of("docs", "contracts");
+    private static final Path CONTRACTS = Path.of("..", "..", "..", "docs", "contracts");
     private static final List<Class<?>> CONTROLLERS =
             List.of(AuthController.class, UsersController.class, RolesController.class, ProfilesController.class);
     private static final int EXPECTED_MAPPINGS = 33;

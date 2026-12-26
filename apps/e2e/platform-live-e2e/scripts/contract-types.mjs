@@ -5,10 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = join(here, '../../../..');
-const contractsDir = join(
-  workspaceRoot,
-  'apps/backend/usersrole/docs/contracts',
-);
+const contractsDir = join(workspaceRoot, 'docs/contracts');
 const generatedDir = join(here, '../src/harness/generated');
 
 export const CONTRACTS = {

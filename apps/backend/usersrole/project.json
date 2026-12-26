@@ -29,13 +29,17 @@
       "inputs": [
         "default",
         "^default",
+        "{workspaceRoot}/docs/contracts/*.yaml",
         "{workspaceRoot}/package.json",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "redocly lint --config {projectRoot}/docs/contracts/redocly.yaml"
+        "command": "redocly lint --config docs/contracts/redocly.yaml"
       }
+    },
+    "test": {
+      "inputs": ["...", "{workspaceRoot}/docs/contracts/*.openapi.yaml"]
     },
     "contract-extract": {
       "executor": "nx:run-commands",

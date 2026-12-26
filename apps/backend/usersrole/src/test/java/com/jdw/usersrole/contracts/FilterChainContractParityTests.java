@@ -81,7 +81,7 @@ import static org.mockito.Mockito.when;
                 "app.jwt.secret-key=bXl0dGVzdHNlY3JldGtleWZvcmpzb253d2VidG9rZW4xMjM0NTY3ODkwIC1uCg==",
                 "app.public-sign-up.enabled=true"})
 class FilterChainContractParityTests {
-    private static final Path CONTRACTS = Path.of("docs", "contracts");
+    private static final Path CONTRACTS = Path.of("..", "..", "..", "docs", "contracts");
     private static final List<String> CONTRACT_FILES =
             List.of("identity-service.openapi.yaml", "profile-service.openapi.yaml");
     private static final List<String> HTTP_METHODS =

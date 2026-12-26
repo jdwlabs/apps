@@ -12,7 +12,7 @@ Canonical instructions for AI agents in this repo. `CLAUDE.md`, `GEMINI.md` and
 - pnpm only (`pnpm-lock.yaml`); never `npm install` or `yarn`.
 - `usersrole` is being replaced by `identity-service` (`/auth`, `/api/users`,
   `/api/roles`) and `profile-service` (`/api/profiles`). Its frozen API contracts
-  stay in `apps/backend/usersrole/docs/contracts` — change them only deliberately.
+  stay in `docs/contracts` — change them only deliberately.
 - `tools/agents/` is the Docker dev-agent image; do not move or restructure it.
 - CI runs `nx affected`, so a change is only as isolated as the project graph says
   (`pnpm exec nx graph`).

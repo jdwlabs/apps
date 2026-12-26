@@ -11,7 +11,7 @@
 against the same `auth` schema the JVM service uses.
 
 It is built against the frozen contract at
-`apps/backend/usersrole/docs/contracts/profile-service.openapi.yaml` and
+`docs/contracts/profile-service.openapi.yaml` and
 authorizes through `libs/backend/shared/auth`, which is the only place either Go
 service parses a token.
 

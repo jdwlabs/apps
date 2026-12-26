@@ -34,7 +34,7 @@
       "inputs": [
         "default",
         "^default",
-        "{workspaceRoot}/apps/backend/usersrole/docs/contracts/profile-service.openapi.yaml",
+        "{workspaceRoot}/docs/contracts/profile-service.openapi.yaml",
         "{workspaceRoot}/apps/database/authdb/src/00_schema.sql"
       ],
       "options": {
