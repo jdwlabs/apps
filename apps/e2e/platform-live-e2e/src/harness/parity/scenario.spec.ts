@@ -39,6 +39,7 @@ function side(
   } = {},
 ) {
   const sent: string[] = [];
+  const updates: unknown[] = [];
   const filler = (): FakeRow[] =>
     Array.from({ length: others }, (_, i) => ({
       id: i - others,
@@ -55,6 +56,9 @@ function side(
     const { pathname, searchParams } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
     sent.push(route);
+    if (request.method === 'PUT' && /^\/api\/users\/\d+$/.test(pathname)) {
+      updates.push(await request.clone().json());
+    }
     const refuse = (status: number) =>
       Response.json(tamper(request.method, pathname, { error: 'refused' }), {
         status,
@@ -127,7 +131,7 @@ function side(
     clients: (bearer) =>
       createApiClients(fetch, 'http://backend.local', bearer),
   };
-  return { side: value, sent };
+  return { side: value, sent, updates };
 }
 
 const input = {
@@ -172,6 +176,16 @@ describe('parity scenario', () => {
       await runScenario(side('go').side, input),
     );
     expect(rows.filter((r) => r.verdict !== 'same')).toEqual([]);
+  });
+
+  it('sends the current password when a user updates itself', async () => {
+    const jvm = side('jvm');
+
+    await runScenario(jvm.side, input);
+
+    expect(jvm.updates).toEqual([
+      expect.objectContaining({ currentPassword: input.password }),
+    ]);
   });
 
   const LISTS = ['list profiles', 'list users', 'list roles'];

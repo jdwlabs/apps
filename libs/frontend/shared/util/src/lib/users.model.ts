@@ -97,4 +97,6 @@ export type AddUser = {
 export type EditUser = {
   emailAddress: string;
   password: string;
+  // The signed-in caller's own, also when an admin edits someone else.
+  currentPassword: string;
 };
