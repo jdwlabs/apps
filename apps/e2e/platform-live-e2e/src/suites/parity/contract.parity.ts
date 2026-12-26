@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createApiClients } from '../../harness/clients';
 import { expect, test } from '../../harness/fixtures';
-import { compare, renderReport } from '../../harness/parity/compare';
-import { runScenario, type Side } from '../../harness/parity/scenario';
+import { renderReport } from '../../harness/parity/compare';
+import { runParity } from '../../harness/parity/run';
+import type { Side } from '../../harness/parity/scenario';
 import { parityTargets } from '../../harness/parity/targets';
 import { requestFetch } from '../../harness/request-fetch';
 import { generatePassword, seededCredentials } from '../../harness/test-users';
@@ -34,12 +35,10 @@ test('the Go services answer like the JVM service', async ({
   };
 
   try {
-    const rows = compare(
-      await runScenario(side('jvm', targets.jvm, targets.jvm), input),
-      await runScenario(
-        side('go', targets.goIdentity, targets.goProfile),
-        input,
-      ),
+    const rows = await runParity(
+      side('jvm', targets.jvm, targets.jvm),
+      side('go', targets.goIdentity, targets.goProfile),
+      input,
     );
     const report = renderReport(rows);
     const dir = testInfo.project.outputDir;

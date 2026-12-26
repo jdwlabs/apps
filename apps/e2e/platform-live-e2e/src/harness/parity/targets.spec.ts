@@ -31,6 +31,17 @@ describe('parityTargets', () => {
     }
   });
 
+  it('refuses a JVM URL that is also a Go URL', () => {
+    for (const [key, url] of [
+      ['E2E_PARITY_GO_IDENTITY_URL', 'http://localhost:8081'],
+      ['E2E_PARITY_GO_PROFILE_URL', 'http://127.0.0.1:8081/'],
+    ]) {
+      expect(() =>
+        parityTargets(profileByName('non-public'), { ...env, [key]: url }),
+      ).toThrow(/same backend/);
+    }
+  });
+
   it('requires all three backends', () => {
     expect(() => parityTargets(profileByName('non-public'), {})).toThrow(
       /E2E_PARITY_JVM_URL is not set/,
