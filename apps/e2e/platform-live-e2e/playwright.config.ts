@@ -1,6 +1,6 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 import { resolveProfile } from './src/harness/profiles';
-import { gateFilter } from './src/harness/tags';
+import { gateFilter, uiFilter } from './src/harness/tags';
 import { newRunId } from './src/harness/test-users';
 
 // One id for the whole run: workers inherit the environment, so they share it.
@@ -30,6 +30,16 @@ export default defineConfig({
   use: { trace: 'retain-on-failure' },
   projects: [
     { name: 'api-gate', testMatch: 'api-gate/**/*.gate.ts', grep, grepInvert },
+    {
+      name: 'ui-live',
+      testMatch: 'ui-live/**/*.ui.ts',
+      ...uiFilter(profile),
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: profile.uiBaseUrl,
+        screenshot: 'only-on-failure',
+      },
+    },
     // On demand. Both refuse prd and need their own variables set, so a run of
     // every project sends nothing from them by accident.
     {

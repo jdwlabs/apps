@@ -36,6 +36,66 @@ interface WorkerFixtures {
   runId: string;
 }
 
+interface CleanupContext {
+  readonly apiRequest: APIRequestContext;
+  readonly profile: Profile;
+  readonly anonymous: ApiClients;
+}
+
+// Returns what could not be removed; an empty list means the user is gone.
+// Profile first is belt-and-braces: authorisation compares the token's
+// stateless user id claim, so either order works today, but this one never
+// depends on a user delete leaving the profile reachable. A test may delete its
+// own user; the JVM identity service then answers 401 to that user's token
+// where the Go service answers 204, so a 401 is only a leak if a fresh login
+// still succeeds.
+export async function deleteTestUser(
+  { apiRequest, profile, anonymous }: CleanupContext,
+  id: number,
+  credentials: Credentials,
+  existing?: ApiClients,
+): Promise<string[]> {
+  const deleteBoth = async (clients: ApiClients) => ({
+    profile: (
+      await clients.profile.DELETE('/api/profiles/by-user/{userId}', {
+        params: { path: { userId: id } },
+      })
+    ).response.status,
+    user: (
+      await clients.identity.DELETE('/api/users/{userId}', {
+        params: { path: { userId: id } },
+      })
+    ).response.status,
+  });
+  try {
+    const clients =
+      existing ??
+      createApiClients(
+        requestFetch(apiRequest),
+        profile.apiBaseUrl,
+        await login(anonymous.identity, credentials),
+      );
+    const found = await cleanupLeaks(await deleteBoth(clients), async () => {
+      const { data, response } = await anonymous.identity.POST(
+        '/auth/authenticate',
+        { body: credentials },
+      );
+      if (!data) return { kind: 'rejected', status: response.status };
+      const fresh = createApiClients(
+        requestFetch(apiRequest),
+        profile.apiBaseUrl,
+        data.jwtToken,
+      );
+      return { kind: 'ok', retried: await deleteBoth(fresh) };
+    });
+    return found.map((leak) => `${credentials.emailAddress} ${leak}`);
+  } catch (error) {
+    return [
+      `${credentials.emailAddress}: ${error instanceof Error ? error.message : String(error)}`,
+    ];
+  }
+}
+
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   profile: [
     // Playwright requires the first fixture argument to be an object pattern.
@@ -147,58 +207,17 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       return user;
     });
     // Teardown runs even when the test failed, so a broken gate cannot leave
-    // users behind. Profile first is belt-and-braces: authorisation compares
-    // the token's stateless user id claim, so either order works today, but
-    // this one never depends on a user delete leaving the profile reachable.
-    // A test may delete its own user; the JVM identity service then answers
-    // 401 to that user's token where the Go service answers 204, so a 401 is
-    // only a leak if a fresh login still succeeds.
+    // users behind.
     const leaks: string[] = [];
-    const deleteBoth = async (clients: ApiClients, id: number) => ({
-      profile: (
-        await clients.profile.DELETE('/api/profiles/by-user/{userId}', {
-          params: { path: { userId: id } },
-        })
-      ).response.status,
-      user: (
-        await clients.identity.DELETE('/api/users/{userId}', {
-          params: { path: { userId: id } },
-        })
-      ).response.status,
-    });
     for (const { id, credentials, user } of pending) {
-      try {
-        const clients =
-          user?.clients ??
-          createApiClients(
-            requestFetch(apiRequest),
-            profile.apiBaseUrl,
-            await login(anonymous.identity, credentials),
-          );
-        const found = await cleanupLeaks(
-          await deleteBoth(clients, id),
-          async () => {
-            const { data, response } = await anonymous.identity.POST(
-              '/auth/authenticate',
-              { body: credentials },
-            );
-            if (!data) return { kind: 'rejected', status: response.status };
-            const fresh = createApiClients(
-              requestFetch(apiRequest),
-              profile.apiBaseUrl,
-              data.jwtToken,
-            );
-            return { kind: 'ok', retried: await deleteBoth(fresh, id) };
-          },
-        );
-        for (const leak of found) {
-          leaks.push(`${credentials.emailAddress} ${leak}`);
-        }
-      } catch (error) {
-        leaks.push(
-          `${credentials.emailAddress}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
+      leaks.push(
+        ...(await deleteTestUser(
+          { apiRequest, profile, anonymous },
+          id,
+          credentials,
+          user?.clients,
+        )),
+      );
     }
     if (leaks.length > 0) {
       throw new Error(

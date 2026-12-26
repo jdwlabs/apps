@@ -74,6 +74,10 @@
           {
             "command": "GHCR_MIRROR=1 bash scripts/build-image.sh platform-e2e-api \"$(bash scripts/resolve-version.sh platform-live-e2e)\" {projectRoot}/Dockerfile \"Live API gate for the jdwlabs platform\" --build-arg PLAYWRIGHT_VERSION=$(node -p \"require('@playwright/test/package.json').version\") --build-arg OPENAPI_FETCH_VERSION=$(node -p \"require('openapi-fetch/package.json').version\") --platform linux/amd64,linux/arm64 --push",
             "forwardAllArgs": false
+          },
+          {
+            "command": "GHCR_MIRROR=1 bash scripts/build-image.sh platform-e2e-ui \"$(bash scripts/resolve-version.sh platform-live-e2e)\" {projectRoot}/Dockerfile.ui \"Live browser suite for the jdwlabs platform\" --build-arg PLAYWRIGHT_VERSION=$(node -p \"require('@playwright/test/package.json').version\") --build-arg OPENAPI_FETCH_VERSION=$(node -p \"require('openapi-fetch/package.json').version\") --platform linux/amd64 --push",
+            "forwardAllArgs": false
           }
         ],
         "parallel": false
@@ -87,6 +91,10 @@
           {
             "command": "bash scripts/build-image.sh platform-e2e-api local {projectRoot}/Dockerfile \"Live API gate for the jdwlabs platform\" --build-arg PLAYWRIGHT_VERSION=$(node -p \"require('@playwright/test/package.json').version\") --build-arg OPENAPI_FETCH_VERSION=$(node -p \"require('openapi-fetch/package.json').version\") --load",
             "forwardAllArgs": false
+          },
+          {
+            "command": "bash scripts/build-image.sh platform-e2e-ui local {projectRoot}/Dockerfile.ui \"Live browser suite for the jdwlabs platform\" --build-arg PLAYWRIGHT_VERSION=$(node -p \"require('@playwright/test/package.json').version\") --build-arg OPENAPI_FETCH_VERSION=$(node -p \"require('openapi-fetch/package.json').version\") --load",
+            "forwardAllArgs": false
           }
         ],
         "parallel": false
@@ -95,7 +103,18 @@
     "update-description": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/update-description.sh jdwlabs/platform-e2e-api apps/e2e/platform-live-e2e/README.docker.md"
+        "commands": [
+          "bash scripts/update-description.sh jdwlabs/platform-e2e-api apps/e2e/platform-live-e2e/README.docker.md",
+          "bash scripts/update-description.sh jdwlabs/platform-e2e-ui apps/e2e/platform-live-e2e/README.docker.ui.md"
+        ],
+        "parallel": false
+      }
+    },
+    "ui-live": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "playwright test --config apps/e2e/platform-live-e2e/playwright.config.ts --project ui-live"
       }
     }
   }
