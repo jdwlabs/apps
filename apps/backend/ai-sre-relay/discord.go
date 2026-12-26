@@ -99,9 +99,9 @@ func embedTitle(a Alert) string {
 // one-line embed below it in the tenant's color. An embed has a single color
 // and the alert's own already says how bad it is; jdwillmsen's red on it would
 // read as critical, and on a resolved alert as still firing.
-func (d *DiscordNotifier) buildEmbeds(ctx context.Context, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) []discordEmbed {
+func (d *DiscordNotifier) buildEmbeds(a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) []discordEmbed {
 	if d.tenants != nil {
-		if b, ok := d.tenants.TenantOf(ctx, a); ok {
+		if b, ok := d.tenants.TenantOf(a); ok {
 			tag := discordEmbed{Description: truncate("Tenant: **"+b.Name+"**", maxEmbedTitle), Color: b.Color}
 			budget := maxEmbedTotal - utf8.RuneCountInString(tag.Description)
 			return []discordEmbed{d.buildEmbedWithin(budget, a, an, issue, pr, patch), tag}
@@ -159,7 +159,7 @@ func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issu
 }
 
 func (d *DiscordNotifier) Notify(ctx context.Context, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) error {
-	embeds := d.buildEmbeds(ctx, a, an, issue, pr, patch)
+	embeds := d.buildEmbeds(a, an, issue, pr, patch)
 	body, _ := json.Marshal(map[string]any{"embeds": embeds})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.webhookURL, bytes.NewReader(body))
 	if err != nil {

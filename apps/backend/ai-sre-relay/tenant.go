@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,9 +25,13 @@ const (
 	// tenantRetry is the wait after a failed load, so a GitHub outage costs one
 	// attempt per interval instead of one per alert.
 	tenantRetry = 10 * time.Minute
-	// tenantLoadTimeout caps what an alert's notice can wait for branding.
+	// tenantLoadTimeout caps one load of the tenant list.
 	tenantLoadTimeout = 10 * time.Second
 )
+
+// tenantName is what may be spliced into a Jira label: Jira refuses the whole
+// ticket over a label with a space in it.
+var tenantName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // tenantBrand identifies the tenant an alert belongs to and its brand color.
 type tenantBrand struct {
@@ -37,9 +43,10 @@ type tenantBrand struct {
 func (t tenantBrand) Hex() string { return fmt.Sprintf("#%06x", t.Color) }
 
 // tenantLookup resolves an alert's tenant. ok is false when it has none, or
-// when the tenants could not be read; branding never holds up or fails a notice.
+// when the tenants are not loaded. It must not block: it is called on the way to
+// posting a notice and filing a ticket.
 type tenantLookup interface {
-	TenantOf(ctx context.Context, a Alert) (brand tenantBrand, ok bool)
+	TenantOf(a Alert) (brand tenantBrand, ok bool)
 }
 
 // tenantDirectory reads tenants/*/tenant.yaml from the platform repository,
@@ -54,6 +61,8 @@ type tenantDirectory struct {
 	byName      map[string]tenantBrand
 	byNamespace map[string]tenantBrand
 	next        time.Time // when to load again
+	loading     bool
+	inflight    sync.WaitGroup
 }
 
 func newTenantDirectory(gh *GitHubClient, repo string) *tenantDirectory {
@@ -61,31 +70,48 @@ func newTenantDirectory(gh *GitHubClient, repo string) *tenantDirectory {
 }
 
 // TenantOf prefers the alert's own tenant label, then the tenant that declares
-// the alert's namespace.
-func (d *tenantDirectory) TenantOf(ctx context.Context, a Alert) (tenantBrand, bool) {
-	name, ns := a.Labels["tenant"], a.Namespace()
-	if name == "" && ns == "" {
-		return tenantBrand{}, false
-	}
+// the alert's namespace. It answers from what is already loaded and leaves a due
+// reload running behind it.
+func (d *tenantDirectory) TenantOf(a Alert) (tenantBrand, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if !d.now().Before(d.next) {
-		d.reload(ctx)
-	}
-	if name != "" {
+	d.refreshLocked()
+	if name := a.Labels["tenant"]; name != "" {
 		b, ok := d.byName[name]
 		return b, ok
 	}
-	b, ok := d.byNamespace[ns]
+	b, ok := d.byNamespace[a.Namespace()]
 	return b, ok
 }
 
-// reload replaces the tenant list, or keeps the previous one when any part of
-// it cannot be read. Callers hold mu.
-func (d *tenantDirectory) reload(ctx context.Context) {
-	lctx, cancel := context.WithTimeout(ctx, tenantLoadTimeout)
+// refresh starts a load if one is due, so the first alert after a start finds
+// the tenants already there.
+func (d *tenantDirectory) refresh() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.refreshLocked()
+}
+
+func (d *tenantDirectory) refreshLocked() {
+	if d.loading || d.now().Before(d.next) {
+		return
+	}
+	d.loading = true
+	d.inflight.Add(1)
+	go d.reload()
+}
+
+// reload replaces the tenant list, or keeps the previous one when GitHub cannot
+// be read.
+func (d *tenantDirectory) reload() {
+	defer d.inflight.Done()
+	ctx, cancel := context.WithTimeout(context.Background(), tenantLoadTimeout)
 	defer cancel()
-	byName, byNamespace, err := d.load(lctx)
+	byName, byNamespace, err := d.load(ctx)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.loading = false
 	if err != nil {
 		d.next = d.now().Add(tenantRetry)
 		slog.Warn("tenant colors unavailable; notices keep the last known ones", "repo", d.repo, "known", len(d.byName), "err", err)
@@ -112,12 +138,15 @@ func (d *tenantDirectory) load(ctx context.Context) (byName, byNamespace map[str
 		var file struct {
 			Content string `json:"content"`
 		}
-		if err := d.contents(ctx, path, &file); err != nil {
+		if err := d.contents(ctx, path, &file); errors.Is(err, errNoContent) {
+			continue
+		} else if err != nil {
 			return nil, nil, err
 		}
 		raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(file.Content, "\n", ""))
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", path, err)
+			slog.Warn("tenant file unreadable; its alerts stay unmarked", "file", path, "err", err)
+			continue
 		}
 		var t struct {
 			Name       string `yaml:"name"`
@@ -127,11 +156,12 @@ func (d *tenantDirectory) load(ctx context.Context) (byName, byNamespace map[str
 			} `yaml:"namespaces"`
 		}
 		if err := yaml.Unmarshal(raw, &t); err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", path, err)
+			slog.Warn("tenant file unreadable; its alerts stay unmarked", "file", path, "err", err)
+			continue
 		}
 		color, ok := parseHexColor(t.BrandColor)
-		if !ok || t.Name == "" {
-			slog.Warn("tenant has no usable brand color; its alerts stay unmarked", "file", path, "brandColor", t.BrandColor)
+		if !ok || !tenantName.MatchString(t.Name) {
+			slog.Warn("tenant has no usable name or brand color; its alerts stay unmarked", "file", path, "name", t.Name, "brandColor", t.BrandColor)
 			continue
 		}
 		b := tenantBrand{Name: t.Name, Color: color}
@@ -143,6 +173,8 @@ func (d *tenantDirectory) load(ctx context.Context) (byName, byNamespace map[str
 	return byName, byNamespace, nil
 }
 
+var errNoContent = errors.New("not found")
+
 // contents decodes the GitHub contents API's answer for a path on the base
 // branch.
 func (d *tenantDirectory) contents(ctx context.Context, path string, out any) error {
@@ -151,6 +183,9 @@ func (d *tenantDirectory) contents(ctx context.Context, path string, out any) er
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%s: %w", path, errNoContent)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s: status %d", path, resp.StatusCode)
 	}

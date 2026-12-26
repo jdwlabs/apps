@@ -104,6 +104,7 @@ func main() {
 	// reads: with no allowed repository it cannot open a pull request.
 	tenants := newTenantDirectory(NewGitHubClient(githubAPI, githubTokens, nil, nil, nil, hc),
 		env("TENANT_REPO", "jdwlabs/platform"))
+	tenants.refresh()
 	jiraURL := mustEnv("JIRA_URL")
 	discord := NewDiscordNotifier(mustEnv("DISCORD_WEBHOOK_URL"), jiraURL, hc, withDiscordTenants(tenants))
 	// "Task" not "Bug": the target project's type scheme has no Bug type and
