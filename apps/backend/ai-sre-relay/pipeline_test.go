@@ -54,7 +54,8 @@ type fakeJira struct {
 	onIsOpen func()
 
 	// listed is every instance handed to NoteSiblings.
-	listed []string
+	listed    []string
+	upsertErr error
 
 	noteResolvedCtxErr error
 	closeCtxErr        error
@@ -63,6 +64,9 @@ type fakeJira struct {
 func (f *fakeJira) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 	f.called = true
 	f.upserts++
+	if f.upsertErr != nil {
+		return "", f.upsertErr
+	}
 	return f.key, nil
 }
 

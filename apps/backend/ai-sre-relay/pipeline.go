@@ -226,13 +226,15 @@ func (p *Pipeline) rememberLocked(a Alert, issue IssueKey, keepValue bool) {
 		return
 	}
 	next := p.withValue(firing{startsAt: a.StartsAt, issue: issue, resolvedAt: f.resolvedAt, datalossNoted: f.datalossNoted}, a)
+	// An instance is named once per ticket, so what says whether it has been
+	// outlives the firing episode.
+	if f.issue == issue {
+		next.unnamed, next.posted = f.unnamed, f.posted
+	}
 	// Repeat numbering belongs to one firing episode; a new episode starts
 	// again at one.
 	if f.startsAt == a.StartsAt {
 		next.repeats = f.repeats
-		if f.issue == issue {
-			next.unnamed, next.posted = f.unnamed, f.posted
-		}
 		if keepValue && f.hasValue {
 			next.value, next.hasValue = f.value, true
 		}
@@ -268,12 +270,12 @@ func (p *Pipeline) claimInstances(alerts []Alert, issue IssueKey) []Alert {
 			continue
 		}
 		f, ok := p.active[one.Fingerprint]
-		tracked := ok && f.issue == issue && f.startsAt == one.StartsAt
-		if tracked && !f.unnamed {
+		onTicket := ok && f.issue == issue
+		if onTicket && !f.unnamed {
 			continue
 		}
 		// An entry already there keeps its state, a failed investigation included.
-		if !tracked {
+		if !onTicket || f.startsAt != one.StartsAt {
 			p.rememberLocked(one, issue, true)
 		}
 		pending = append(pending, one)
@@ -305,30 +307,51 @@ func (p *Pipeline) tracksTicket(issue IssueKey) bool {
 	return false
 }
 
-// trackedTicket returns the ticket already tracking a or one of its siblings.
+// trackedTicket returns the ticket already tracking a or one of its siblings,
+// preferring one that tracks a current firing over a leftover of an earlier one.
 func (p *Pipeline) trackedTicket(a Alert) (IssueKey, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, one := range instances(a) {
-		if f, ok := p.active[one.Fingerprint]; ok && f.issue != "" {
-			return f.issue, true
+	for _, current := range []bool{true, false} {
+		for _, one := range instances(a) {
+			f, ok := p.active[one.Fingerprint]
+			if ok && f.issue != "" && (!current || f.startsAt == one.StartsAt) {
+				return f.issue, true
+			}
 		}
 	}
 	return "", false
 }
 
+// joining is the instances that may be news to issue. closed is the ticket a was
+// on until it was closed, which a is no news to.
+func joining(a Alert, issue, closed IssueKey) []Alert {
+	if issue == closed {
+		return a.Siblings
+	}
+	return instances(a)
+}
+
 // recordUnfiled names the instances that joined a tracked ticket when the
 // analysis itself could not be written to Jira. a was analysed but its ticket
 // does not say so, so if it was not tracked before it must not become a repeat.
-func (p *Pipeline) recordUnfiled(ctx context.Context, log *slog.Logger, a Alert) {
+// A failed write says nothing about which ticket owns an instance, so one
+// tracked on another ticket stays there.
+func (p *Pipeline) recordUnfiled(ctx context.Context, log *slog.Logger, a Alert, closed IssueKey) {
 	issue, ok := p.trackedTicket(a)
 	if !ok {
 		return
 	}
 	p.mu.Lock()
 	f, known := p.active[a.Fingerprint]
+	var unowned []Alert
+	for _, one := range joining(a, issue, closed) {
+		if other, ok := p.active[one.Fingerprint]; !ok || other.issue == issue {
+			unowned = append(unowned, one)
+		}
+	}
 	p.mu.Unlock()
-	p.recordInstances(ctx, log, a, instances(a), issue)
+	p.recordInstances(ctx, log, a, unowned, issue)
 	if !known || f.issue != issue || f.startsAt != a.StartsAt {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -387,7 +410,7 @@ func (p *Pipeline) recordInstances(ctx context.Context, log *slog.Logger, a Aler
 // listedRecord marks an instance as named on a ticket, apart from the record of
 // a failed investigation: being listed must not withhold its own failure report.
 func listedRecord(a Alert) Alert {
-	a.StartsAt += "\x00listed"
+	a.StartsAt = "listed"
 	return a
 }
 
@@ -832,8 +855,8 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	// cost, so a repeat of a firing episode this process already investigated
 	// is recorded on the existing ticket instead.
 	var growth string
-	// refiled is set when a's ticket was closed, so a is not news to it.
-	var refiled bool
+	// closed is the ticket found closed under a's repeat.
+	var closed IssueKey
 	switch f, ok := p.repeatOf(a); {
 	case !ok:
 	case f.failed:
@@ -877,7 +900,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 		default:
 			// Closed since we filed it: a refire is new work again.
 			p.forget(a)
-			refiled = true
+			closed = f.issue
 		}
 	}
 	p.counters.investigationsRun.Add(1)
@@ -908,7 +931,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	if k, jerr := p.jira.Upsert(ctx, a, an); jerr != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed", "err", jerr)
-		p.recordUnfiled(ctx, log, a)
+		p.recordUnfiled(ctx, log, a, closed)
 	} else {
 		issue = k
 		p.outage.analysed(k)
@@ -916,11 +939,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 		// A new ticket describes its alert; one already tracked has to be told
 		// which instances are new to it.
 		if p.tracksTicket(issue) {
-			joining := instances(a)
-			if refiled {
-				joining = a.Siblings
-			}
-			p.recordInstances(ctx, log, a, joining, issue)
+			p.recordInstances(ctx, log, a, joining(a, issue, closed), issue)
 		}
 		p.remember(a, issue, false)
 		p.trackSiblings(a, issue, false)
