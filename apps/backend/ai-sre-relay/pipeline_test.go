@@ -53,6 +53,9 @@ type fakeJira struct {
 	// change at the exact point the pipeline has read the ticket status.
 	onIsOpen func()
 
+	// listed is every instance handed to NoteSiblings.
+	listed []string
+
 	noteResolvedCtxErr error
 	closeCtxErr        error
 }
@@ -65,7 +68,10 @@ func (f *fakeJira) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 
 func (f *fakeJira) Unrecorded(IssueKey, Alert) []Alert { return nil }
 
-func (f *fakeJira) NoteSiblings(context.Context, IssueKey, []Alert) ([]Alert, []Alert, error) {
+func (f *fakeJira) NoteSiblings(_ context.Context, _ IssueKey, alerts []Alert) ([]Alert, []Alert, error) {
+	for _, a := range alerts {
+		f.listed = append(f.listed, a.Fingerprint)
+	}
 	return nil, nil, nil
 }
 
