@@ -204,6 +204,6 @@ func parseHexColor(s string) (int, bool) {
 	if !found || len(hex) != 6 {
 		return 0, false
 	}
-	n, err := strconv.ParseUint(hex, 16, 32)
+	n, err := strconv.ParseUint(hex, 16, 24)
 	return int(n), err == nil
 }
