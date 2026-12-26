@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { profileByName } from './profiles';
-import { assertAllowed, gateFilter, GATE, PRD_SAFE } from './tags';
+import { assertAllowed, gateFilter, GATE, PRD_SAFE, uiFilter } from './tags';
 
 describe('assertAllowed', () => {
   it('lets any tagged test run on non', () => {
@@ -36,5 +36,15 @@ describe('gateFilter', () => {
       grep: /@prd-safe/,
       grepInvert: /@quarantine/,
     });
+  });
+});
+
+describe('uiFilter', () => {
+  it('runs every browser test on non and only prd-safe ones on prd', () => {
+    expect(uiFilter(profileByName('non-public')).grep).toBeUndefined();
+    expect(uiFilter(profileByName('prd-public')).grep).toEqual(/@prd-safe/);
+    expect(uiFilter(profileByName('prd-public')).grepInvert).toEqual(
+      /@quarantine/,
+    );
   });
 });

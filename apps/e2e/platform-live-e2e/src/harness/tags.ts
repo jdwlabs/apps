@@ -29,3 +29,15 @@ export function gateFilter(profile: Profile): {
     grepInvert: /@quarantine/,
   };
 }
+
+// Browser tests are not tagged for the gate: non runs all of them, and prd only
+// the ones that are safe there.
+export function uiFilter(profile: Profile): {
+  grep: RegExp | undefined;
+  grepInvert: RegExp;
+} {
+  return {
+    grep: profile.prdSafeOnly ? /@prd-safe/ : undefined,
+    grepInvert: /@quarantine/,
+  };
+}

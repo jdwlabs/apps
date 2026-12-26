@@ -4,13 +4,13 @@ import { PROFILE_NAMES, profileByName, resolveProfile } from './profiles';
 describe('resolveProfile', () => {
   it('refuses to guess when E2E_PROFILE is unset', () => {
     expect(() => resolveProfile({})).toThrow(
-      /E2E_PROFILE is required.*non-public, prd-public, non-incluster, prd-incluster/,
+      /E2E_PROFILE is required.*non-public, prd-public, non-incluster, prd-incluster, local/,
     );
   });
 
   it('refuses an unknown profile and lists the valid ones', () => {
     expect(() => resolveProfile({ E2E_PROFILE: 'prod' })).toThrow(
-      /Unknown E2E_PROFILE "prod".*non-public, prd-public, non-incluster, prd-incluster/,
+      /Unknown E2E_PROFILE "prod".*non-public, prd-public, non-incluster, prd-incluster, local/,
     );
   });
 
@@ -48,6 +48,25 @@ describe('profiles', () => {
       hostHeader: 'usersrole.non.jdwlabs.com',
       ignoreHttpsErrors: true,
     });
+  });
+
+  it('gives browser suites a shell on public profiles only', () => {
+    expect(profileByName('non-public').uiBaseUrl).toBe(
+      'https://container.non.jdwlabs.com',
+    );
+    expect(profileByName('prd-public').uiBaseUrl).toBe(
+      'https://container.prd.jdwlabs.com',
+    );
+    expect(profileByName('non-incluster').uiBaseUrl).toBeUndefined();
+    expect(profileByName('prd-incluster').uiBaseUrl).toBeUndefined();
+  });
+
+  it('keeps the local profile on this machine', () => {
+    const { apiBaseUrl, uiBaseUrl } = profileByName('local');
+    expect([apiBaseUrl, uiBaseUrl]).toEqual([
+      'http://localhost:8080',
+      'http://localhost:4200',
+    ]);
   });
 
   it('restricts every prd profile to prd-safe tests and no user creation', () => {

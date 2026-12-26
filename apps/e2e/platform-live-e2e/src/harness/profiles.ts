@@ -1,10 +1,13 @@
 export type ProfileName =
-  'non-public' | 'prd-public' | 'non-incluster' | 'prd-incluster';
+  'non-public' | 'prd-public' | 'non-incluster' | 'prd-incluster' | 'local';
 
 export interface Profile {
   readonly name: ProfileName;
-  readonly environment: 'non' | 'prd';
+  readonly environment: 'non' | 'prd' | 'local';
   readonly apiBaseUrl: string;
+  // The container shell. Browser suites run from outside the cluster only, so
+  // in-cluster profiles have none.
+  readonly uiBaseUrl: string | undefined;
   readonly hostHeader: string | undefined;
   readonly ignoreHttpsErrors: boolean;
   readonly prdSafeOnly: boolean;
@@ -27,6 +30,9 @@ function define(
     name,
     environment,
     apiBaseUrl: inCluster ? GATEWAY : `https://${publicHost}`,
+    uiBaseUrl: inCluster
+      ? undefined
+      : `https://container.${environment}.jdwlabs.com`,
     hostHeader: inCluster ? publicHost : undefined,
     ignoreHttpsErrors: inCluster,
     prdSafeOnly: environment === 'prd',
@@ -39,6 +45,18 @@ const PROFILES: Record<ProfileName, Profile> = {
   'prd-public': define('prd-public', 'prd', false),
   'non-incluster': define('non-incluster', 'non', true),
   'prd-incluster': define('prd-incluster', 'prd', true),
+  // The compose stack in scripts/docker, for proving a suite before it meets a
+  // shared environment.
+  local: {
+    name: 'local',
+    environment: 'local',
+    apiBaseUrl: 'http://localhost:8080',
+    uiBaseUrl: 'http://localhost:4200',
+    hostHeader: undefined,
+    ignoreHttpsErrors: false,
+    prdSafeOnly: false,
+    allowsEphemeralUsers: true,
+  },
 };
 
 export const PROFILE_NAMES = Object.keys(PROFILES) as readonly ProfileName[];
