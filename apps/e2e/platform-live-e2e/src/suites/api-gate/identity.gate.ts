@@ -56,6 +56,7 @@ test.describe('identity', () => {
         body: {
           emailAddress: user.credentials.emailAddress,
           password: user.credentials.password,
+          currentPassword: user.credentials.password,
         },
       });
       expect(updated.response.status).toBe(200);
