@@ -19,4 +19,4 @@ Both refuse prd. The entrypoint selects `api-gate`, and a second `--project` add
     docker run ... --entrypoint npx jdwlabs/platform-e2e-api:<version> \
       playwright test --config playwright.config.ts --project parity
 
-`parity` issues every contract operation to the JVM and the Go services and fails on any difference outside the declared ones. It needs the admin account and `E2E_PARITY_JVM_URL`, `E2E_PARITY_GO_IDENTITY_URL`, `E2E_PARITY_GO_PROFILE_URL`, and writes `parity.md`. `load` paces read-only gate requests; it needs `E2E_LOAD_RPS` (max 50) and `E2E_LOAD_DURATION_SECONDS` (max 3600).
+`parity` issues every contract operation to the JVM and the Go services and fails on any difference outside the declared ones, and on any step that should succeed and does not. It needs the admin account and `E2E_PARITY_JVM_URL`, `E2E_PARITY_GO_IDENTITY_URL`, `E2E_PARITY_GO_PROFILE_URL`, and writes `parity.md`. `load` paces read-only gate requests; it needs `E2E_LOAD_RPS` (max 50) and `E2E_LOAD_DURATION_SECONDS` (max 3600).

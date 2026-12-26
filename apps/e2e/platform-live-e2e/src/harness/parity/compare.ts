@@ -15,7 +15,16 @@ export const ACCEPTED: Readonly<
   'read a deleted profile by id': [[403, 404]],
 };
 
-export type Verdict = 'same' | 'accepted' | 'different';
+// Steps that ask for something both backends must refuse. Every other step
+// must succeed on both, or two equally broken backends would compare as equal.
+export const REFUSED: ReadonlySet<string> = new Set([
+  'sign in with a wrong password',
+  'read a profile before creating one',
+  'reject an invalid profile',
+  'read a deleted profile by id',
+]);
+
+export type Verdict = 'same' | 'accepted' | 'different' | 'failed';
 
 export interface Row {
   readonly step: string;
@@ -42,10 +51,18 @@ export function compare(
     const accepted = ACCEPTED[a.step]?.some(
       ([x, y]) => x === a.status && y === b.status,
     );
+    const family = REFUSED.has(a.step) ? 4 : 2;
+    const expected = [a, b].every((r) => Math.floor(r.status / 100) === family);
     return {
       step: a.step,
       operationId: a.operationId,
-      verdict: same ? 'same' : accepted ? 'accepted' : 'different',
+      verdict: accepted
+        ? 'accepted'
+        : !same
+          ? 'different'
+          : expected
+            ? 'same'
+            : 'failed',
       jvm: a,
       go: b,
     };
@@ -54,9 +71,10 @@ export function compare(
 
 export function renderReport(rows: readonly Row[]): string {
   const operations = new Set(rows.map((r) => r.operationId));
-  const different = new Set(
-    rows.filter((r) => r.verdict === 'different').map((r) => r.operationId),
+  const broken = rows.filter(
+    (r) => r.verdict === 'different' || r.verdict === 'failed',
   );
+  const different = new Set(broken.map((r) => r.operationId));
   const lines = [
     `# Parity: ${operations.size - different.size}/${operations.size} operations match`,
     '',
@@ -67,7 +85,7 @@ export function renderReport(rows: readonly Row[]): string {
         `| ${r.step} | ${r.operationId} | ${r.jvm.status} | ${r.go.status} | ${r.verdict} |`,
     ),
   ];
-  for (const r of rows.filter((row) => row.verdict === 'different')) {
+  for (const r of broken) {
     const show = ({ status, contentType, body }: StepResult) =>
       JSON.stringify({ status, contentType, body });
     lines.push('', `## ${r.step}`, `JVM: ${show(r.jvm)}`, `Go: ${show(r.go)}`);
