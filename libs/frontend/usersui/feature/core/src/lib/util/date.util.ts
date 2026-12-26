@@ -32,7 +32,11 @@ export function formatDateOnly(value: Date | null): string {
 @Injectable()
 export class DateOnlyNativeDateAdapter extends NativeDateAdapter {
   override parse(value: unknown): Date | null {
-    if (typeof value === 'string') return parseDateOnly(value);
+    if (typeof value === 'string') {
+      if (!value.trim()) return null;
+      // The datepicker reads null as "empty", so bad text must be an invalid date.
+      return parseDateOnly(value) ?? this.invalid();
+    }
     return super.parse(value);
   }
 
