@@ -72,13 +72,16 @@ An alert that resolves before then never gets written.
 
 ### When an instance joins a tracked ticket
 
-An instance that starts firing for a ticket the relay already tracks is named on
-it once per firing, whether it stands for its batch or was collapsed into
-another, without an extra investigation. A comment lists at most 100 and leaves
-the rest to later notifications. If the ticket cannot be written, or is at its
-comment ceiling, Discord names it once (10 per post) and each later notification
-retries the ticket. The first analysis the relay tracks on a ticket lists no
-instances.
+An instance that starts firing for a ticket the relay already tracks is named
+on it once per ticket, however often it resolves and fires again, whether it
+stands for its batch or was collapsed into another, without an extra
+investigation. A comment lists at most 100 and leaves the rest to later
+notifications. If the ticket cannot be written, or is at its comment ceiling,
+Discord names it once (10 per post) and each later notification retries the
+ticket. While an analysis cannot be written, an instance already tracked on
+another ticket stays on it and is not named. The first analysis the relay
+tracks on a ticket lists no instances. An automatic close drops the closed
+alert's state, so it may be named again if the ticket is reopened.
 
 Past the tracking ceiling an instance has no state: if Jira refuses it, it is
 neither written nor posted, only logged, and a written one may be listed again
