@@ -19,7 +19,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | `firing`, investigation fails                  | Upserts the ticket with the alert's facts and the reason; no patch, no PR                      |
 | `firing` after a failed investigation          | Investigates again; the same alert adds nothing new to its ticket                              |
 | Investigation succeeds after failing           | Comments the analysis on the same ticket                                                       |
-| `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`                       |
+| `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`, names new instances  |
 | `firing`, same firing episode, ticket Done     | Forgets the mapping and investigates afresh; the upsert reopens the Done ticket                |
 | `firing` while a close is pending              | Cancels the pending close before investigating                                                 |
 | `resolved`, fingerprint known                  | Comments the resolve time, posts a Discord notice, starts the grace window                     |
@@ -51,10 +51,11 @@ A connection error, timeout, HTTP error or unusable answer still files or
 updates the ticket, under the same labels, dedup, data-loss and close rules.
 The reason comes from a fixed list; the raw error stays in the log. The ticket
 work has its own 60s budget, since the investigation may have used the whole
-per-alert deadline. Each alert instance on a ticket is written to it once,
-including one collapsed into another of the same batch and one that joins a
-ticket that already has an analysis. A new firing of a resolved alert is a new
-instance. A grown data-loss value or a reopen is always written.
+per-alert deadline. A failed investigation of an alert instance is written to
+its ticket once, including one collapsed into another of the same batch and one
+that joins a ticket that already has an analysis. Its list of affected instances
+may repeat ones the ticket already names. A new firing of a resolved alert is a
+new instance. A grown data-loss value or a reopen is always written.
 
 Discord gets one notice when investigations start failing, then at most one
 summary with a count per 6h, and one when they succeed again. Each further
@@ -68,6 +69,27 @@ An instance that no ticket records, because Jira failed or the ticket is at its
 comment ceiling, is named in a Discord post once. A failed write is counted by
 `ai_sre_relay_jira_upsert_failures_total`, and the next notification retries it.
 An alert that resolves before then never gets written.
+
+### When an instance joins a tracked ticket
+
+An instance that starts firing for a ticket the relay already tracks is named
+on it once per ticket, however often it resolves and fires again, whether it
+stands for its batch or was collapsed into another, without an extra
+investigation. A comment lists at most 100 and leaves the rest to later
+notifications. If the ticket cannot be written, or is at its comment ceiling,
+Discord names it once (10 per post) and each later notification retries the
+ticket. While an analysis cannot be written, an instance already tracked on
+another ticket stays on it and is not named. The first analysis the relay
+tracks on a ticket lists no instances. An automatic close drops the closed
+alert's state, so it may be named again if the ticket is reopened.
+
+Past the tracking ceiling an instance has no state: if Jira refuses it, it is
+neither written nor posted, only logged, and a written one may be listed again
+once the client evicts its record.
+
+After a restart nothing is tracked, so the next notification is investigated
+again and that analysis lists no instances, including one that had not been
+written yet.
 
 ### Why the close is deferred at all
 
