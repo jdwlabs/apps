@@ -65,10 +65,9 @@ export interface paths {
         get: operations["getUserById"];
         /**
          * Replace a user's email address and password.
-         * @description The request body is the same `UserRequestDTO` as registration, and both
-         *     fields are required, so every update rewrites the bcrypt hash. A client
-         *     that wants to change only the email address must resend the password.
-         *     Frozen as-is.
+         * @description The request body is `UserUpdateRequestDTO`: the registration fields,
+         *     both required, so every update rewrites the bcrypt hash. A client that
+         *     wants to change only the email address must resend the password.
          *
          *     Updating to an email address another user already holds violates
          *     `users_email_address_key` and surfaces as 500, not 409 — the unique
@@ -258,7 +257,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description The registration, creation and update body. Both fields are required on all three. */
+        /** @description The registration and creation body, and the base of the update body. Both fields are required. */
         UserRequestDTO: {
             /**
              * Format: email
@@ -280,6 +279,15 @@ export interface components {
              *     bcrypt-encoded.
              */
             password: string;
+        };
+        /** @description The update body. */
+        UserUpdateRequestDTO: components["schemas"]["UserRequestDTO"] & {
+            /**
+             * @description The signed-in caller's own password, also when an admin updates
+             *     another user. No password rules apply to it. Optional while no
+             *     backend reads it.
+             */
+            currentPassword?: string;
         };
         AuthResponseDTO: {
             jwtToken: string;
@@ -698,7 +706,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UserRequestDTO"];
+                "application/json": components["schemas"]["UserUpdateRequestDTO"];
             };
         };
         responses: {
