@@ -22,6 +22,8 @@ interface Answer {
   data?: unknown;
   error?: unknown;
   response: Response;
+  // Why the answer proves nothing, however well the two sides match.
+  failure?: string;
 }
 
 // 1x1 transparent PNG.
@@ -52,6 +54,65 @@ const address = {
 
 type Items = Record<string, unknown>[];
 
+interface PageQuery {
+  readonly page: number;
+  readonly size: number;
+}
+
+// The most either backend serves in one page.
+const PAGE_SIZE = 500;
+const MAX_PAGES = 40;
+// A row deleted while the pages are read moves a later one onto a page already
+// read, so a short count is read again.
+const LIST_ATTEMPTS = 3;
+
+// Listings hold rows this side did not make, so only its own are compared, and
+// all of them must be there: two sides that both miss them would look alike.
+async function listOwn(
+  fetchPage: (query: PageQuery) => Promise<Answer>,
+  isOwn: (item: Items[number]) => boolean,
+  expected: number,
+): Promise<Answer> {
+  const found = new Map<unknown, Items[number]>();
+  let response: Response | undefined;
+  let ended = true;
+  for (
+    let attempt = 0;
+    attempt < LIST_ATTEMPTS && ended && found.size !== expected;
+    attempt++
+  ) {
+    const seen = new Set<unknown>();
+    ended = false;
+    for (let page = 0; page < MAX_PAGES && !ended; page++) {
+      const answer = await fetchPage({ page, size: PAGE_SIZE });
+      response = answer.response;
+      if (!response.ok || !Array.isArray(answer.data)) {
+        return { ...answer, failure: 'the listing was not served' };
+      }
+      const items = answer.data as Items;
+      const before = seen.size;
+      for (const item of items) {
+        seen.add(item['id']);
+        if (isOwn(item)) found.set(item['id'], item);
+      }
+      // The JVM role listing ignores paging and answers every page alike.
+      ended = items.length !== PAGE_SIZE || seen.size === before;
+    }
+  }
+  const own = [...found.values()].sort(
+    (a, b) => (a['id'] as number) - (b['id'] as number),
+  );
+  return {
+    data: own,
+    response: response as Response,
+    failure: !ended
+      ? `the listing did not end within ${MAX_PAGES} pages`
+      : own.length !== expected
+        ? `found ${own.length} of the ${expected} rows this run made`
+        : undefined,
+  };
+}
+
 function idOf(data: unknown, what: string): number {
   const id = (data as { id?: unknown } | undefined)?.id;
   if (typeof id !== 'number') throw new Error(`${what} returned no id`);
@@ -70,16 +131,16 @@ export async function runScenario(
     step: string,
     operationId: string,
     call: Promise<Answer>,
-    pick: (body: unknown) => unknown = (body) => body,
   ): Promise<unknown> => {
-    const { data, error, response } = await call;
+    const { data, error, response, failure } = await call;
     const body = data ?? error;
     results.push({
       step,
       operationId,
       status: response.status,
       contentType: (response.headers.get('content-type') ?? '').split(';')[0],
-      body: normalise(response.ok ? pick(body) : (body ?? null), substitutions),
+      body: normalise(response.ok ? body : (body ?? null), substitutions),
+      ...(failure && { failure }),
     });
     return data;
   };
@@ -263,15 +324,14 @@ export async function runScenario(
       user.profile.DELETE('/api/profiles/{profileId}/icon', byId),
     );
 
-    // Listings hold rows this side did not make, so only its own are compared.
-    const own = (key: 'id' | 'userId') => (body: unknown) =>
-      (body as Items).filter((item) => users.includes(item[key] as number));
-
     await record(
       'list profiles',
       'getProfiles',
-      admin.profile.GET('/api/profiles'),
-      own('userId'),
+      listOwn(
+        (query) => admin.profile.GET('/api/profiles', { params: { query } }),
+        (item) => users.includes(item['userId'] as number),
+        1,
+      ),
     );
     const memberId = idOf(
       await record(
@@ -287,8 +347,11 @@ export async function runScenario(
     await record(
       'list users',
       'getAllUsers',
-      admin.identity.GET('/api/users'),
-      own('id'),
+      listOwn(
+        (query) => admin.identity.GET('/api/users', { params: { query } }),
+        (item) => users.includes(item['id'] as number),
+        users.length,
+      ),
     );
 
     const role = { name, description: 'parity role' };
@@ -306,8 +369,11 @@ export async function runScenario(
     await record(
       'list roles',
       'getAllRoles',
-      admin.identity.GET('/api/roles'),
-      (body) => (body as Items).filter((item) => item['id'] === createdRoleId),
+      listOwn(
+        (query) => admin.identity.GET('/api/roles', { params: { query } }),
+        (item) => item['id'] === createdRoleId,
+        1,
+      ),
     );
     await record(
       'read the role by id',

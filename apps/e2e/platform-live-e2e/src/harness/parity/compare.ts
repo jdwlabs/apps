@@ -6,6 +6,7 @@ export interface StepResult {
   readonly status: number;
   readonly contentType: string;
   readonly body: unknown;
+  readonly failure?: string;
 }
 
 // Differences the cutover accepted, by step and the (JVM, Go) status pair.
@@ -53,6 +54,7 @@ export function compare(
     );
     const family = REFUSED.has(a.step) ? 4 : 2;
     const expected = [a, b].every((r) => Math.floor(r.status / 100) === family);
+    const unproven = a.failure !== undefined || b.failure !== undefined;
     return {
       step: a.step,
       operationId: a.operationId,
@@ -60,7 +62,7 @@ export function compare(
         ? 'accepted'
         : !same
           ? 'different'
-          : expected
+          : expected && !unproven
             ? 'same'
             : 'failed',
       jvm: a,
@@ -86,8 +88,8 @@ export function renderReport(rows: readonly Row[]): string {
     ),
   ];
   for (const r of broken) {
-    const show = ({ status, contentType, body }: StepResult) =>
-      JSON.stringify({ status, contentType, body });
+    const show = ({ status, contentType, body, failure }: StepResult) =>
+      JSON.stringify({ status, contentType, body, failure });
     lines.push('', `## ${r.step}`, `JVM: ${show(r.jvm)}`, `Go: ${show(r.go)}`);
   }
   return `${lines.join('\n')}\n`;

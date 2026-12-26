@@ -11,6 +11,15 @@ const token = (iss: string) =>
 
 type Tamper = (method: string, path: string, body: unknown) => unknown;
 
+type Kind = 'users' | 'profiles' | 'roles';
+type FakeRow = { id: number; [key: string]: unknown };
+
+interface Listing {
+  readonly path: Kind;
+  readonly page: number;
+  readonly size: number;
+}
+
 // Just enough of a backend for the scenario to walk every step.
 function side(
   label: Side['label'],
@@ -18,13 +27,32 @@ function side(
     tamper = (_m, _p, body) => body,
     iss = 'http://localhost:8080',
     offset = label === 'go' ? 500 : 100,
-  }: { tamper?: Tamper; iss?: string; offset?: number } = {},
+    others = 0,
+    onList,
+  }: {
+    tamper?: Tamper;
+    iss?: string;
+    offset?: number;
+    // Rows the scenario did not make, listed ahead of the ones it did.
+    others?: number;
+    onList?: (listing: Listing, rows: Record<Kind, FakeRow[]>) => void;
+  } = {},
 ) {
   const sent: string[] = [];
+  const filler = (): FakeRow[] =>
+    Array.from({ length: others }, (_, i) => ({
+      id: i - others,
+      userId: i - others,
+    }));
+  const rows: Record<Kind, FakeRow[]> = {
+    users: filler(),
+    profiles: filler(),
+    roles: filler(),
+  };
   let id = offset;
   let profile = false;
   const fetch = async (request: Request): Promise<Response> => {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
     sent.push(route);
     const refuse = (status: number) =>
@@ -43,6 +71,14 @@ function side(
       }
     }
     if (request.method === 'DELETE') {
+      const [, kind, byUser, key] =
+        /^\/api\/(users|profiles|roles)(\/by-user)?\/(\d+)$/.exec(pathname) ??
+        [];
+      if (kind) {
+        rows[kind as Kind] = rows[kind as Kind].filter(
+          (row) => row[byUser ? 'userId' : 'id'] !== Number(key),
+        );
+      }
       return new Response(null, { status: 204 });
     }
     if (request.method === 'GET' && pathname.endsWith('/icon')) {
@@ -56,10 +92,33 @@ function side(
       if (sentBody.password === `${input.password}x`) return refuse(401);
       body = { jwtToken: token(iss) };
     } else if (/^GET \/api\/(users|roles|profiles)$/.test(route)) {
-      body = [];
+      const path = pathname.slice('/api/'.length) as Kind;
+      const page = Number(searchParams.get('page') ?? 0);
+      const size = Math.min(Number(searchParams.get('size') ?? 100), 500);
+      onList?.({ path, page, size }, rows);
+      // The JVM reads the whole role table, whatever it is asked for.
+      body =
+        label === 'jvm' && path === 'roles'
+          ? rows[path]
+          : rows[path].slice(page * size, (page + 1) * size);
     } else {
       id += 1;
-      body = { id, createdTime: String(id), addresses: [{ id }] };
+      const created: FakeRow = {
+        id,
+        createdTime: String(id),
+        addresses: [{ id }],
+      };
+      const kind: Kind | undefined =
+        route === 'POST /auth/user'
+          ? 'users'
+          : request.method === 'POST'
+            ? (/^\/api\/(users|profiles|roles)$/.exec(pathname)?.[1] as Kind)
+            : undefined;
+      if (kind === 'profiles') {
+        created['userId'] = ((await request.json()) as FakeRow)['userId'];
+      }
+      if (kind) rows[kind].push(created);
+      body = created;
     }
     return Response.json(tamper(request.method, pathname, body));
   };
@@ -113,6 +172,88 @@ describe('parity scenario', () => {
       await runScenario(side('go').side, input),
     );
     expect(rows.filter((r) => r.verdict !== 'same')).toEqual([]);
+  });
+
+  const LISTS = ['list profiles', 'list users', 'list roles'];
+
+  it('finds its own rows past the first pages of every listing', async () => {
+    const results = await runScenario(side('go', { others: 620 }).side, input);
+    expect(
+      LISTS.map(
+        (step) =>
+          (results.find((r) => r.step === step)?.body as unknown[]).length,
+      ),
+    ).toEqual([1, 2, 1]);
+  });
+
+  it('fails a listing that lacks the rows this run made', async () => {
+    const hidden = (label: Side['label']) =>
+      side(label, {
+        tamper: (method, path, body) =>
+          method === 'GET' && /^\/api\/(users|profiles|roles)$/.test(path)
+            ? []
+            : body,
+      }).side;
+    const rows = compare(
+      await runScenario(hidden('jvm'), input),
+      await runScenario(hidden('go'), input),
+    );
+    expect(
+      rows.filter((r) => r.verdict === 'failed').map((r) => r.step),
+    ).toEqual(LISTS);
+    expect(renderReport(rows)).toContain('found 0 of the 2 rows');
+    expect(renderReport(rows)).toContain('30/33 operations match');
+  });
+
+  it('reports a difference in a row on a later page', async () => {
+    const drifted = side('go', {
+      others: 150,
+      tamper: (method, path, body) =>
+        method === 'GET' && path === '/api/users'
+          ? (body as FakeRow[]).map((row) =>
+              row.id > 0 ? { ...row, status: 'INJECTED' } : row,
+            )
+          : body,
+    });
+    const rows = compare(
+      await runScenario(side('jvm', { others: 150 }).side, input),
+      await runScenario(drifted.side, input),
+    );
+    expect(
+      rows.filter((r) => r.verdict === 'different').map((r) => r.step),
+    ).toEqual(['list users']);
+  });
+
+  it('reads again when a row moved to a page already read', async () => {
+    let shifted = false;
+    const moving = side('go', {
+      others: 499,
+      onList: ({ path, page }, rows) => {
+        if (path !== 'users' || page !== 1 || shifted) return;
+        shifted = true;
+        rows.users.shift();
+      },
+    });
+    const results = await runScenario(moving.side, input);
+    expect(shifted).toBe(true);
+    const listed = results.find((r) => r.step === 'list users');
+    expect(listed?.body).toHaveLength(2);
+    expect(listed?.failure).toBeUndefined();
+  });
+
+  it('gives up on a listing that never ends', async () => {
+    let next = 0;
+    const endless = side('go', {
+      tamper: (method, path, body) =>
+        method === 'GET' && path === '/api/users'
+          ? Array.from({ length: 500 }, () => ({ id: --next }))
+          : body,
+    });
+    const results = await runScenario(endless.side, input);
+    expect(results.find((r) => r.step === 'list users')?.failure).toContain(
+      'did not end',
+    );
+    expect(endless.sent.filter((s) => s === 'GET /api/users')).toHaveLength(40);
   });
 
   it('goes red when both backends fail alike', async () => {
