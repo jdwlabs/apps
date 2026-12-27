@@ -39,13 +39,23 @@ function packageName(specifier: string): string {
   return specifier.startsWith('@') ? `${first}/${second}` : first;
 }
 
+/**
+ * An exact pin would make a frontend released on its own refuse the singleton
+ * another one provides over a patch difference, so any patch of the pinned
+ * minor is accepted. Anything that is not an exact release stays as written.
+ */
+export function requiredRange(pin: string): string {
+  return pin.replace(/^(\d+\.\d+)\.\d+$/, '~$1.0');
+}
+
 function npmEntry(specifier: string): SharedEntry {
-  const requiredVersion = npmVersions[packageName(specifier)];
-  if (!requiredVersion) {
+  const pin = npmVersions[packageName(specifier)];
+  if (!pin) {
     throw new Error(
       `Shared module ${specifier} has no version in the root package.json`,
     );
   }
+  const requiredVersion = requiredRange(pin);
   return { singleton: true, strictVersion: true, requiredVersion };
 }
 
