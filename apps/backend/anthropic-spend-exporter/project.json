@@ -37,7 +37,7 @@
       "options": {
         "commands": [
           {
-            "command": "bash scripts/build-image.sh anthropic-spend-exporter \"$(bash scripts/resolve-version.sh anthropic-spend-exporter)\" {projectRoot}/Dockerfile \"Anthropic API spend exporter for the jdwlabs platform\" --platform linux/amd64,linux/arm64 --push",
+            "command": "bash scripts/build-image.sh anthropic-spend-exporter \"$(bash scripts/resolve-version.sh anthropic-spend-exporter)\" {projectRoot}/Dockerfile \"Anthropic API spend exporter for the jdwlabs platform\" --platform linux/amd64 --push",
             "forwardAllArgs": false
           }
         ],

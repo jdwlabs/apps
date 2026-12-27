@@ -74,7 +74,7 @@ This project does not require a traditional build step but includes Docker image
 npx nx run servicediscovery:build-image
 ```
 
-Builds a multi-platform Docker image (`linux/amd64`, `linux/arm64`) and tags it with both `latest` and semantic version.
+Builds a `linux/amd64` Docker image and tags it with both `latest` and semantic version.
 
 ### Build for Local Use
 

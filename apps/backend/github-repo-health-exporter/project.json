@@ -37,7 +37,7 @@
       "options": {
         "commands": [
           {
-            "command": "bash scripts/build-image.sh github-repo-health-exporter \"$(bash scripts/resolve-version.sh github-repo-health-exporter)\" {projectRoot}/Dockerfile \"Cross-repo CI health exporter for the jdwlabs platform\" --platform linux/amd64,linux/arm64 --push",
+            "command": "bash scripts/build-image.sh github-repo-health-exporter \"$(bash scripts/resolve-version.sh github-repo-health-exporter)\" {projectRoot}/Dockerfile \"Cross-repo CI health exporter for the jdwlabs platform\" --platform linux/amd64 --push",
             "forwardAllArgs": false
           }
         ],
