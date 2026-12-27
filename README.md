@@ -3,7 +3,7 @@
 [![CI](https://github.com/jdwlabs/apps/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jdwlabs/apps/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-PolyForm%20NonCommercial%201.0-blue)](https://polyformproject.org/licenses/noncommercial/1.0.0/)
 
-The application code of jdwlabs in one Nx monorepo: Angular micro-frontends loaded at runtime, Go services, and the tools that watch the homelab cluster they run on.
+The application code of jdwlabs in one Nx monorepo: Angular micro-frontends loaded at runtime, Go services, and the tools that watch the self-hosted cluster they run on.
 
 ## What's inside
 
@@ -53,7 +53,7 @@ The licence allows noncommercial use only.
 
 ## About jdwlabs
 
-jdwlabs is a self-hosted platform on a homelab Kubernetes cluster, built in the open across four repositories:
+jdwlabs is a self-hosted platform on a self-hosted Kubernetes cluster, built in the open across four repositories:
 
 - [infrastructure](https://github.com/jdwlabs/infrastructure) - Terraform and `talops`, which provision the machines and the Talos cluster
 - [platform](https://github.com/jdwlabs/platform) - The GitOps platform on that cluster: tenants, shared services and policy
