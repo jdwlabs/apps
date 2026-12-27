@@ -40,6 +40,13 @@
       ],
       "matchPackageNames": ["@material/material-color-utilities"],
       "enabled": false
+    },
+    {
+      "description": "A pnpm-workspace.yaml override is a security floor for packages that other dependencies pull in. A new major is outside the range those dependencies accept, so it is never a routine update; raise it by hand when an advisory needs it.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["pnpm-workspace.overrides"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }
