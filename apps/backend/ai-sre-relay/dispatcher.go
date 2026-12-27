@@ -33,6 +33,14 @@ type dispatcher struct {
 	// upsert into a duplicate ticket, so repeats are coalesced at the door.
 	mu       sync.Mutex
 	inflight map[string]struct{}
+	// stale marks a queued resolve that a later firing has overtaken.
+	stale map[string]bool
+}
+
+// refireObserver is told of a firing the dispatcher coalesced away, which the
+// handler would otherwise never learn of.
+type refireObserver interface {
+	refired(a Alert)
 }
 
 func newDispatcher(h handler, workers, queueSize int, perAlertTO time.Duration, c *counters, log *slog.Logger) *dispatcher {
@@ -43,6 +51,7 @@ func newDispatcher(h handler, workers, queueSize int, perAlertTO time.Duration, 
 		counters:   c,
 		log:        log,
 		inflight:   map[string]struct{}{},
+		stale:      map[string]bool{},
 	}
 	for range workers {
 		d.wg.Add(1)
@@ -67,6 +76,11 @@ func (d *dispatcher) process(a Alert) {
 			d.log.Error("pipeline panic", "fingerprint", a.Fingerprint, "panic", r)
 		}
 	}()
+	if d.overtaken(a) {
+		d.log.Info("dropping a resolve that the alert has fired again since",
+			"fingerprint", a.Fingerprint, "alert", a.Name())
+		return
+	}
 	// Bound the whole pipeline (several sequential calls) so one hung upstream
 	// cannot occupy a worker slot indefinitely. The clients are ctx-aware, so
 	// this also cancels in-flight requests on shutdown.
@@ -99,7 +113,21 @@ func (d *dispatcher) enqueue(a Alert) bool {
 		key := inflightKey(a)
 		d.mu.Lock()
 		if _, dup := d.inflight[key]; dup {
+			switch a.Status {
+			case statusFiring:
+				for _, one := range instances(a) {
+					one.Status = statusResolved
+					if _, queued := d.inflight[inflightKey(one)]; queued {
+						d.stale[inflightKey(one)] = true
+					}
+				}
+			case statusResolved:
+				delete(d.stale, key)
+			}
 			d.mu.Unlock()
+			if o, ok := d.handler.(refireObserver); ok && a.Status == statusFiring {
+				o.refired(a)
+			}
 			d.log.Info("alert already queued or investigating; coalescing repeat",
 				"fingerprint", a.Fingerprint, "alert", a.Name(), "status", a.Status)
 			return true
@@ -126,7 +154,14 @@ func (d *dispatcher) release(a Alert) {
 	}
 	d.mu.Lock()
 	delete(d.inflight, inflightKey(a))
+	delete(d.stale, inflightKey(a))
 	d.mu.Unlock()
+}
+
+func (d *dispatcher) overtaken(a Alert) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.stale[inflightKey(a)]
 }
 
 // inflightKey separates a fingerprint's firing notifications from its resolve.

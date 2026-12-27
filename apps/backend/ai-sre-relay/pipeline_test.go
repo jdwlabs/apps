@@ -1309,6 +1309,7 @@ func TestPipelineResolveDuringInvestigationSurvivesItsCompletion(t *testing.T) {
 	// A prior episode leaves the fingerprint mapped, so the resolve lands on
 	// the mapping the in-flight investigation is about to overwrite.
 	first := repeatAlert()
+	h.n = 1
 	if err := p.Handle(context.Background(), first); err != nil {
 		t.Fatal(err)
 	}
@@ -1329,10 +1330,9 @@ func TestPipelineResolveDuringInvestigationSurvivesItsCompletion(t *testing.T) {
 	}
 }
 
-// Same loss through the adoption path: the resolve arrives before this process
-// has tracked anything, recovers the ticket from Jira, and the investigation
-// that was already running then overwrites it.
-func TestPipelineAdoptedResolveSurvivesAConcurrentInvestigation(t *testing.T) {
+// The same for a resolve that arrives before this process has tracked
+// anything.
+func TestPipelineUntrackedResolveSurvivesAConcurrentInvestigation(t *testing.T) {
 	clk := &fakeClock{}
 	j := &fakeJira{key: "JDWLABS-431", findKey: "JDWLABS-431"}
 	h := &resolvingHolmes{resolve: resolvedAlert()}
@@ -1342,8 +1342,8 @@ func TestPipelineAdoptedResolveSurvivesAConcurrentInvestigation(t *testing.T) {
 	if err := p.Handle(context.Background(), repeatAlert()); err != nil {
 		t.Fatal(err)
 	}
-	if j.finds != 1 {
-		t.Fatalf("fingerprint searches = %d, want the untracked resolve to have adopted", j.finds)
+	if len(j.resolveNotes) != 1 {
+		t.Fatalf("resolve notes = %v, want the resolve recorded once the investigation ended", j.resolveNotes)
 	}
 
 	clk.advance(24 * time.Hour)

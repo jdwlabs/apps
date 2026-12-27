@@ -113,6 +113,8 @@ type Pipeline struct {
 
 	mu     sync.Mutex
 	active map[string]firing
+	// investigating holds the fingerprints whose firing is being handled.
+	investigating map[string]*investigation
 
 	// sweepMu keeps two sweeps — the ticker's and the one a resolve
 	// notification triggers — from racing onto the same ticket and closing it
@@ -141,6 +143,8 @@ func NewPipeline(h holmesInvestigator, pg patcher, j jiraUpserter, gh prOpener, 
 		now:        time.Now,
 		dataloss:   defaultDatalossPolicy(),
 		active:     map[string]firing{},
+
+		investigating: map[string]*investigation{},
 	}
 	for _, opt := range opts {
 		opt(p)
@@ -717,6 +721,10 @@ func (p *Pipeline) closeIfStillDue(ctx context.Context, due pendingClose) {
 func (p *Pipeline) handleResolved(ctx context.Context, a Alert) error {
 	log := p.log.With("fingerprint", a.Fingerprint, "alert", a.Name())
 	p.outage.untold(unfiledSubject(a))
+	if p.holdResolve(a) {
+		log.Info("alert resolved while being investigated; applying it when the investigation ends")
+		return nil
+	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resolveHandlingTimeout)
 	defer cancel()
 
@@ -838,6 +846,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 		return p.handleResolved(ctx, a)
 	}
 	log := p.log.With("fingerprint", a.Fingerprint, "alert", a.Name())
+	defer p.beginInvestigation(a)(ctx)
 
 	// A condition that fires again inside the grace window was never fixed.
 	// The withdrawal happens before the investigation, not after it: an
