@@ -26,7 +26,6 @@ type boardComment struct {
 type boardTicket struct {
 	key, category string
 	labels        []string
-	description   string
 	comments      []boardComment
 	statusChanges []time.Time
 }
@@ -66,7 +65,7 @@ func (b *board) find(key string) *boardTicket {
 }
 
 func (b *board) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/rest/api/3/search/jql" && b.onSearch != nil && !strings.Contains(r.URL.Query().Get("jql"), "amfp-") {
+	if r.URL.Path == "/rest/api/3/search/jql" && b.onSearch != nil && strings.Contains(r.URL.Query().Get("jql"), relayLabel+`"`) {
 		hook := b.onSearch
 		b.onSearch = nil
 		hook()
@@ -83,12 +82,13 @@ func (b *board) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/rest/api/3/search/jql":
 		jql := q.Get("jql")
 		var hits []*boardTicket
+		_, rest, _ := strings.Cut(jql, `labels = "`)
+		label, _, _ := strings.Cut(rest, `"`)
 		for _, t := range b.tickets {
-			if i := strings.Index(jql, `labels = "amfp-`); i >= 0 {
-				if !slices.Contains(t.labels, strings.SplitN(jql[i+len(`labels = "`):], `"`, 2)[0]) {
-					continue
-				}
-			} else if strings.Contains(jql, "amalert-") || t.category == "done" {
+			if strings.HasPrefix(label, "am") && !slices.Contains(t.labels, label) {
+				continue
+			}
+			if strings.Contains(jql, "statusCategory != Done") && t.category == "done" {
 				continue
 			}
 			hits = append(hits, t)
@@ -102,7 +102,7 @@ func (b *board) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		issues := []any{}
 		for _, t := range hits[from:to] {
 			issues = append(issues, map[string]any{"key": t.key, "fields": map[string]any{
-				"labels": t.labels, "description": adfDoc(t.description),
+				"labels": t.labels,
 				"status": map[string]any{"statusCategory": map[string]any{"key": t.category}},
 			}})
 		}
@@ -204,28 +204,25 @@ func (r *restoreRig) after(d time.Duration) []string {
 	return r.board.closedKeys()
 }
 
-func TestRestoreClosesAnOverdueTicket(t *testing.T) {
-	r := newRestoreRig(t, nil)
-	r.board.noted("OPS-1", "a", restoreStart.Add(-48*time.Hour))
-	r.restore(t)
-	if got := r.after(0); !slices.Equal(got, []string{"OPS-1"}) {
-		t.Fatalf("closed %v, want OPS-1", got)
+// However long ago the alert resolved, another instance on the ticket gets a
+// full grace period after start-up to notify.
+func TestRestoreWaitsAFullGracePeriodFromStart(t *testing.T) {
+	for name, ago := range map[string]time.Duration{"long overdue": 48 * time.Hour, "partly waited": 4 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			r := newRestoreRig(t, nil)
+			r.board.noted("OPS-1", "a", restoreStart.Add(-ago))
+			r.restore(t)
+			if got := r.after(defaultCloseGrace - time.Minute); len(got) != 0 {
+				t.Fatalf("closed %v within the grace period after start", got)
+			}
+			if got := r.after(time.Minute); !slices.Equal(got, []string{"OPS-1"}) {
+				t.Fatalf("closed %v, want OPS-1", got)
+			}
+		})
 	}
 }
 
-func TestRestoreWaitsOutTheRestOfTheGracePeriod(t *testing.T) {
-	r := newRestoreRig(t, nil)
-	r.board.noted("OPS-1", "a", restoreStart.Add(-4*time.Hour))
-	r.restore(t)
-	if got := r.after(2*time.Hour - time.Minute); len(got) != 0 {
-		t.Fatalf("closed %v before the grace period ended", got)
-	}
-	if got := r.after(time.Minute); len(got) != 1 {
-		t.Fatalf("closed %v, want OPS-1 once the grace period ended", got)
-	}
-}
-
-func TestRestoreSpreadsOverdueCloses(t *testing.T) {
+func TestRestoreSpreadsCloses(t *testing.T) {
 	r := newRestoreRig(t, nil)
 	for _, key := range []string{"OPS-1", "OPS-2", "OPS-3"} {
 		r.board.noted(key, key, restoreStart.Add(-48*time.Hour))
@@ -234,7 +231,7 @@ func TestRestoreSpreadsOverdueCloses(t *testing.T) {
 	for n := 1; n <= 3; n++ {
 		wait := restoreSpacing
 		if n == 1 {
-			wait = 0
+			wait = defaultCloseGrace
 		}
 		if got := r.after(wait); len(got) != n {
 			t.Fatalf("closed %v after %d steps, want %d", got, n, n)
@@ -253,7 +250,7 @@ func TestRestoreReadsEveryPageUpToItsBound(t *testing.T) {
 	if r.board.searches != maxRestoreTickets/2 {
 		t.Fatalf("searches = %d, want %d", r.board.searches, maxRestoreTickets/2)
 	}
-	if got := r.after(maxRestoreTickets * restoreSpacing); len(got) != maxRestoreTickets {
+	if got := r.after(defaultCloseGrace + maxRestoreTickets*restoreSpacing); len(got) != maxRestoreTickets {
 		t.Fatalf("closed %d, want %d", len(got), maxRestoreTickets)
 	}
 }
@@ -313,17 +310,23 @@ func TestRestoredCloseYieldsToALaterTouch(t *testing.T) {
 	}
 }
 
-// Another instance may still be firing, so the relay waits long enough to be
-// told about it again.
-func TestRestoreGivesAMultiInstanceTicketAFullGracePeriod(t *testing.T) {
+// A second instance still firing when the relay starts has not notified this
+// process yet.
+func TestRestoreStaysOpenWhenAnotherInstanceFiresAfterStart(t *testing.T) {
 	r := newRestoreRig(t, nil)
-	r.board.noted("OPS-1", "a", restoreStart.Add(-48*time.Hour)).description = "x\n\nAlso affected:\n- Fingerprint b"
+	r.board.noted("OPS-1", "a", restoreStart.Add(-48*time.Hour))
 	r.restore(t)
-	if got := r.after(defaultCloseGrace - time.Minute); len(got) != 0 {
-		t.Fatalf("closed %v at once", got)
+	// Alertmanager repeats a firing alert every four hours.
+	r.after(4 * time.Hour)
+	b := repeatAlert()
+	b.Fingerprint = "b"
+	b.Labels = map[string]string{"alertname": "PodCrash"}
+	_ = r.p.Handle(context.Background(), b)
+	if len(r.board.posted) == 0 {
+		t.Fatal("the second instance did not reach the ticket")
 	}
-	if got := r.after(time.Minute); len(got) != 1 {
-		t.Fatalf("closed %v, want OPS-1", got)
+	if got := r.after(24 * time.Hour); len(got) != 0 {
+		t.Fatalf("closed %v while another instance is firing", got)
 	}
 }
 
@@ -337,7 +340,7 @@ func TestRestoreSurvivesAJiraFailureAndCanBeRetried(t *testing.T) {
 	r.board.down = false
 	r.restore(t)
 	r.restore(t)
-	if got := r.after(0); len(got) != 1 {
+	if got := r.after(defaultCloseGrace); len(got) != 1 {
 		t.Fatalf("closed %v, want OPS-1 once", got)
 	}
 }
@@ -368,7 +371,7 @@ func TestRestoreRecognisesTheNoteTheRelayWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.restore(t)
-	if got := r.after(0); len(got) != 1 {
+	if got := r.after(defaultCloseGrace); len(got) != 1 {
 		t.Fatalf("closed %v, want OPS-1", got)
 	}
 }
@@ -378,8 +381,9 @@ func TestLaterResolveRestartsARestoredGracePeriod(t *testing.T) {
 	r := newRestoreRig(t, nil)
 	r.board.noted("OPS-1", "fp", restoreStart.Add(-5*time.Hour))
 	r.restore(t)
+	r.clk.advance(5 * time.Hour)
 	resolve := resolvedAlert()
-	resolve.EndsAt = stamp(restoreStart)
+	resolve.EndsAt = stamp(r.clk.now())
 	_ = r.p.Handle(context.Background(), resolve)
 	if got := r.after(defaultCloseGrace - time.Minute); len(got) != 0 {
 		t.Fatalf("closed %v on the older resolve", got)
@@ -432,6 +436,7 @@ func TestRestoredCloseWaitsForAnInvestigationOfTheSameAlertName(t *testing.T) {
 	r := newRestoreRig(t, h)
 	r.board.noted("OPS-1", "a", restoreStart.Add(-48*time.Hour))
 	r.restore(t)
+	r.clk.advance(defaultCloseGrace)
 	h.during = func(ctx context.Context) {
 		r.p.SweepResolved(ctx)
 		if got := r.board.closedKeys(); len(got) != 0 {
