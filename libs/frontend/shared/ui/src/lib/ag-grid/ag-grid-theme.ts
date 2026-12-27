@@ -1,4 +1,14 @@
-import { themeQuartz } from 'ag-grid-community';
+import {
+  AllCommunityModule,
+  ModuleRegistry,
+  themeQuartz,
+} from 'ag-grid-community';
+
+// Without this the grid still draws its rows but drops paging, filters and row
+// selection, with only a console error. It sits beside the theme because every
+// grid imports that, so no screen can use one without the other. Registering
+// everything adds no download: federation already ships the package whole.
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 /**
  * Grid theme wired to the Material 3 system tokens.
