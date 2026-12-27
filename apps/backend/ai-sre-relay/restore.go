@@ -42,6 +42,16 @@ const (
 	jiraTime = "2006-01-02T15:04:05.000-0700"
 )
 
+// slowRepeatAlerts are the alerts Alertmanager repeats less often than the
+// grace period, as ticket labels spell them. Silence after a start-up says
+// nothing about another instance of these, so their closes are not restored.
+// Keep this in step with the repeat_interval overrides in Alertmanager's
+// routes.
+var slowRepeatAlerts = []string{
+	"hardwarehostnvmefailing",
+	"hardwarehostnvmewearmetricsmissing",
+}
+
 // openTicket is an open ticket of the relay's that it may close.
 type openTicket struct {
 	key         IssueKey
@@ -198,7 +208,7 @@ func (n adfNode) soleText() (string, bool) {
 
 // OpenTickets lists the open tickets this relay filed, most recently updated
 // first, up to a bound. Data-loss tickets and those held for a person are left
-// out: they never close by themselves.
+// out: they never close by themselves. So are slowRepeatAlerts.
 func (j *JiraClient) OpenTickets(ctx context.Context) ([]openTicket, error) {
 	jql := fmt.Sprintf(`project = %s AND labels = %q AND statusCategory != Done ORDER BY updated DESC`, j.projectKey, relayLabel)
 	var out []openTicket
@@ -237,6 +247,7 @@ func (j *JiraClient) OpenTickets(ctx context.Context) ([]openTicket, error) {
 			labels := issue.Fields.Labels
 			if t.fingerprint == "" || !slices.Contains(labels, relayLabel) ||
 				slices.Contains(labels, datalossLabel) || slices.Contains(labels, needsHumanLabel) ||
+				slices.Contains(slowRepeatAlerts, t.alertName) ||
 				j.dataloss.isDataLoss(Alert{Labels: map[string]string{"alertname": t.alertName}}) {
 				continue
 			}
