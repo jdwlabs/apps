@@ -1,6 +1,7 @@
 package com.jdw.usersrole.controllers;
 
 import com.jdw.usersrole.dtos.UserRequestDTO;
+import com.jdw.usersrole.dtos.UserUpdateRequestDTO;
 import com.jdw.usersrole.models.User;
 import com.jdw.usersrole.models.UserRole;
 import com.jdw.usersrole.services.JwtService;
@@ -118,10 +119,10 @@ class UsersControllerTests {
     @Test
     void updateUser_shouldReturnUpdatedUser() {
         Long userId = 1L;
-        UserRequestDTO userRequest = new UserRequestDTO("user@jdw.com", "password");
+        UserUpdateRequestDTO userRequest = new UserUpdateRequestDTO("user@jdw.com", "password", "current");
         User updatedUser = buildMockUser();
         when(jwtService.getEmailAddress(any(String.class))).thenReturn("admin@jdw.com");
-        when(userService.updateUser(any(Long.class), any(UserRequestDTO.class), any(String.class))).thenReturn(updatedUser);
+        when(userService.updateUser(any(Long.class), any(UserUpdateRequestDTO.class), any(String.class))).thenReturn(updatedUser);
 
         ResponseEntity<User> response = usersController.updateUser(userId, userRequest, "Bearer token");
 

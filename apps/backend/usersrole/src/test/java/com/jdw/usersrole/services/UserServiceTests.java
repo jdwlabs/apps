@@ -1,6 +1,8 @@
 package com.jdw.usersrole.services;
 
 import com.jdw.usersrole.dtos.UserRequestDTO;
+import com.jdw.usersrole.dtos.UserUpdateRequestDTO;
+import com.jdw.usersrole.exceptions.IncorrectCurrentPasswordException;
 import com.jdw.usersrole.exceptions.ResourceExistsException;
 import com.jdw.usersrole.exceptions.ResourceNotFoundException;
 import com.jdw.usersrole.models.Role;
@@ -187,10 +189,11 @@ class UserServiceTests {
                 .password("oldPassword")
                 .status(Status.ACTIVE.name())
                 .build();
-        UserRequestDTO userRequestDTO = new UserRequestDTO("user@jdw.com", "NewPassword1!");
+        UserUpdateRequestDTO userRequestDTO = new UserUpdateRequestDTO("user@jdw.com", "NewPassword1!", "current");
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
-        when(userRepository.findByEmailAddress("requester@jdw.com")).thenReturn(Optional.of(User.builder().id(1L).build()));
+        when(userRepository.findByEmailAddress("requester@jdw.com")).thenReturn(Optional.of(User.builder().id(1L).password("oldPassword").build()));
+        when(passwordEncoder.matches("current", "oldPassword")).thenReturn(true);
         when(passwordEncoder.encode(anyString())).thenReturn("encodedNewPassword");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -204,8 +207,23 @@ class UserServiceTests {
     }
 
     @Test
+    void updateUser_ShouldWriteNothing_WhenTheCurrentPasswordIsWrong() {
+        UserUpdateRequestDTO userRequestDTO = new UserUpdateRequestDTO("user@jdw.com", "NewPassword1!", "wrong");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).build()));
+        when(userRepository.findByEmailAddress("requester@jdw.com"))
+                .thenReturn(Optional.of(User.builder().id(2L).password("requesterHash").build()));
+        when(passwordEncoder.matches("wrong", "requesterHash")).thenReturn(false);
+
+        assertThrows(IncorrectCurrentPasswordException.class,
+                () -> userService.updateUser(1L, userRequestDTO, "requester@jdw.com"));
+
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
     void updateUser_ShouldThrowException_WhenUserNotFound() {
-        UserRequestDTO userRequestDTO = new UserRequestDTO("user@jdw.com", "NewPassword1!");
+        UserUpdateRequestDTO userRequestDTO = new UserUpdateRequestDTO("user@jdw.com", "NewPassword1!", "current");
         when(userRepository.findById(anyLong())).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
