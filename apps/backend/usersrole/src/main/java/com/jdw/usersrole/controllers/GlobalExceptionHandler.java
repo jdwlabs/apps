@@ -48,44 +48,48 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<String> handle(ResourceNotFoundException ex) {
         log.warn(ex.toString());
-        // Set explicitly: a String body otherwise takes its label from the Accept header.
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(PLAIN_TEXT).body(ex.getMessage());
+        return plainText(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
     @ExceptionHandler(ResourceExistsException.class)
     public ResponseEntity<String> handle(ResourceExistsException ex) {
         log.warn(ex.toString());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+        return plainText(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(IconUploadException.class)
     public ResponseEntity<String> handle(IconUploadException ex) {
         log.error(ex.toString());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
+        return plainText(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
     }
 
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<String> handle(MultipartException ex) {
         log.warn(ex.toString());
-        return ResponseEntity.badRequest().body(ex.getMessage());
+        return plainText(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<String> handle(HttpMessageNotReadableException ex) {
         log.warn(ex.toString());
         String errorMessage = "Request body is invalid. Please check the format and try again.";
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMessage);
+        return plainText(HttpStatus.BAD_REQUEST, errorMessage);
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<String> handle(MissingServletRequestPartException ex) {
         log.warn(ex.toString());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+        return plainText(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(UsernameNotFoundException.class)
     public ResponseEntity<String> handle(UsernameNotFoundException ex) {
         log.warn(ex.toString());
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ex.getMessage());
+        return plainText(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    // The type is set explicitly: a String body otherwise takes its label from the Accept header.
+    private static ResponseEntity<String> plainText(HttpStatus status, String body) {
+        return ResponseEntity.status(status).contentType(PLAIN_TEXT).body(body);
     }
 }

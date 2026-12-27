@@ -10,6 +10,7 @@ import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -30,6 +31,8 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 @Tag("unit")
 class GlobalExceptionHandlerTests {
+    private static final MediaType PLAIN_TEXT = MediaType.parseMediaType("text/plain;charset=UTF-8");
+
     @InjectMocks
     GlobalExceptionHandler globalExceptionHandler;
 
@@ -53,6 +56,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertEquals("Resource not found", response.getBody());
     }
 
@@ -63,6 +67,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertEquals("Resource already exists", response.getBody());
     }
 
@@ -73,6 +78,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertEquals("Icon upload failed", response.getBody());
     }
 
@@ -83,6 +89,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertEquals("Multipart upload failed", response.getBody());
     }
 
@@ -93,6 +100,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertEquals("Request body is invalid. Please check the format and try again.", response.getBody());
     }
 
@@ -103,6 +111,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertNotNull(response.getBody());
         assertTrue(response.getBody().contains("Servlet request part is not supported"));
     }
@@ -114,6 +123,7 @@ class GlobalExceptionHandlerTests {
         ResponseEntity<String> response = globalExceptionHandler.handle(ex);
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertEquals("Username not found", response.getBody());
     }
 }
