@@ -68,6 +68,7 @@ export interface paths {
          * @description The request body is `UserUpdateRequestDTO`: the registration fields,
          *     both required, so every update rewrites the bcrypt hash. A client that
          *     wants to change only the email address must resend the password.
+         *     `currentPassword`, the caller's own, is required too.
          *
          *     Updating to an email address another user already holds violates
          *     `users_email_address_key` and surfaces as 500, not 409 — the unique
@@ -284,10 +285,12 @@ export interface components {
         UserUpdateRequestDTO: components["schemas"]["UserRequestDTO"] & {
             /**
              * @description The signed-in caller's own password, also when an admin updates
-             *     another user. No password rules apply to it. Optional while no
-             *     backend reads it.
+             *     another user. No password rules apply to it. A wrong one answers
+             *     400 with `{"currentPassword": "current password is incorrect"}`,
+             *     after authorization and the 404 for a missing target, and
+             *     nothing is written.
              */
-            currentPassword?: string;
+            currentPassword: string;
         };
         AuthResponseDTO: {
             jwtToken: string;
