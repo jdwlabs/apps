@@ -310,7 +310,7 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	request, ok := decode[UserRequest](w, r)
+	request, ok := decode[UserUpdateRequest](w, r)
 	if !ok {
 		return
 	}
@@ -335,6 +335,10 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.confirmCurrentPassword(w, r, actor, userID, *request.CurrentPassword) {
+		return
+	}
+
 	hash, err := hashPassword(*request.Password)
 	if err != nil {
 		h.fail(w, r, err)
@@ -354,6 +358,33 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, user)
 	}
+}
+
+// confirmCurrentPassword requires the caller's own password, so a stolen token
+// alone cannot take over an account. A caller with no stored row, or with a
+// hash that cannot be compared, is refused like a wrong password.
+//
+// The refusal is a 400: clients read 401 as an expired session and 403 as a
+// missing permission.
+func (h *handlers) confirmCurrentPassword(
+	w http.ResponseWriter, r *http.Request, actorUserID, targetUserID int64, password string,
+) bool {
+	hash, err := h.store.PasswordHashByUserID(r.Context(), actorUserID)
+	if err != nil && !errors.Is(err, ErrUserNotFound) {
+		h.fail(w, r, err)
+		return false
+	}
+	matched := err == nil && passwordMatches(hash, password)
+	outcome := "accepted"
+	if !matched {
+		outcome = "refused"
+	}
+	slog.Info("a credential change was checked",
+		"actorUserId", actorUserID, "targetUserId", targetUserID, "outcome", outcome)
+	if !matched {
+		writeValidationErrors(w, map[string]string{"currentPassword": "current password is incorrect"})
+	}
+	return matched
 }
 
 func (h *handlers) deleteUser(w http.ResponseWriter, r *http.Request) {
