@@ -119,6 +119,20 @@ function deref(node, document) {
 }
 
 /**
+ * A schema's properties including those it composes with `allOf`. The served
+ * document declares every property flat, so reading only the top level of a
+ * composed frozen schema would compare it as empty.
+ */
+function propertiesOf(schema, document) {
+  const resolved = deref(schema, document) ?? {};
+  return Object.assign(
+    {},
+    ...(resolved.allOf ?? []).map((part) => propertiesOf(part, document)),
+    resolved.properties,
+  );
+}
+
+/**
  * Media type to schema signature for one response, with springdoc's wildcard
  * media type normalized to what the service actually serves.
  */
@@ -368,9 +382,11 @@ for (const spec of frozen) {
     }
     const recorded = deviations.schemas[key];
     if (recorded) unusedSchemaDeviations.delete(key);
-    const frozenProperties = Object.keys(schema.properties ?? {}).sort();
+    const frozenProperties = Object.keys(
+      propertiesOf(schema, spec.document),
+    ).sort();
     const servedProperties = Object.keys(
-      servedSchemas[name].properties ?? {},
+      propertiesOf(servedSchemas[name], served),
     ).sort();
     const added = difference(frozenProperties, servedProperties);
     const removed = difference(servedProperties, frozenProperties);
@@ -420,24 +436,31 @@ for (const [key, entry] of Object.entries(deviations.schemas)) {
 
 // 5. The password contract, asserted against both documents independently of
 //    the ledger — this is the one property no recorded deviation may excuse.
-function findPasswordCarriers(schemas) {
+const PASSWORD_PROPERTIES = ['password', 'currentPassword'];
+
+function findPasswordCarriers(document) {
   const carriers = [];
-  for (const [name, schema] of Object.entries(schemas ?? {})) {
-    const password = schema.properties?.password;
-    if (password && password.writeOnly !== true) carriers.push(name);
+  for (const [name, schema] of Object.entries(
+    document.components?.schemas ?? {},
+  )) {
+    const properties = propertiesOf(schema, document);
+    for (const property of PASSWORD_PROPERTIES) {
+      if (properties[property] && properties[property].writeOnly !== true)
+        carriers.push(`${name}.${property}`);
+    }
   }
   return carriers;
 }
 
 for (const spec of frozen) {
-  const leaks = findPasswordCarriers(spec.document.components?.schemas);
+  const leaks = findPasswordCarriers(spec.document);
   if (leaks.length) {
     problems.push(
       `${spec.service} exposes a readable password on [${leaks.join(', ')}]`,
     );
   }
 }
-const servedLeaks = findPasswordCarriers(served.components?.schemas);
+const servedLeaks = findPasswordCarriers(served);
 if (servedLeaks.length) {
   problems.push(
     `the served document exposes a readable password on [${servedLeaks.join(', ')}]`,
