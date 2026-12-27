@@ -1,6 +1,7 @@
 package com.jdw.usersrole.controllers;
 
 import com.jdw.usersrole.dtos.UserRequestDTO;
+import com.jdw.usersrole.dtos.UserUpdateRequestDTO;
 import com.jdw.usersrole.models.User;
 import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.UserService;
@@ -59,7 +60,7 @@ public class UsersController {
 
     @PreAuthorize("hasAuthority('ADMIN') or #userId == authentication.principal.getUserId()")
     @PutMapping("/{userId}")
-    public ResponseEntity<User> updateUser(@PathVariable Long userId, @Valid @RequestBody UserRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader) {
+    public ResponseEntity<User> updateUser(@PathVariable Long userId, @Valid @RequestBody UserUpdateRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader) {
         log.trace("Updating user with id {}", userId);
         String emailAddress = jwtService.getEmailAddress(authorizationHeader);
         User userUpdated = userService.updateUser(userId, user, emailAddress);

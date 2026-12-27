@@ -39,6 +39,16 @@ class OpenApiPasswordContractTests {
         assertEquals(Boolean.TRUE, apiDocs.read("$.components.schemas.UserRequestDTO.properties.password.writeOnly"));
     }
 
+    @Test
+    void userUpdateRequestSchemaMarksBothPasswordsWriteOnly() {
+        DocumentContext apiDocs = apiDocs();
+
+        for (String property : new String[]{"password", "currentPassword"}) {
+            assertEquals(Boolean.TRUE, apiDocs.read(
+                    "$.components.schemas.UserUpdateRequestDTO.properties." + property + ".writeOnly"));
+        }
+    }
+
     private DocumentContext apiDocs() {
         String body = RestClient.create()
                 .get()

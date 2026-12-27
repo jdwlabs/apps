@@ -1,6 +1,7 @@
 package com.jdw.usersrole.controllers;
 
 import com.jdw.usersrole.exceptions.IconUploadException;
+import com.jdw.usersrole.exceptions.IncorrectCurrentPasswordException;
 import com.jdw.usersrole.exceptions.ResourceExistsException;
 import com.jdw.usersrole.exceptions.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -23,14 +24,21 @@ import java.util.Map;
 public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handle(MethodArgumentNotValidException ex) {
-        log.warn(ex.toString());
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getAllErrors().forEach((error) -> {
             String fieldName = ((FieldError) error).getField();
             String errorMessage = error.getDefaultMessage();
             errors.put(fieldName, errorMessage);
         });
+        // Not the exception itself: its text carries every rejected value, passwords included.
+        log.warn("Request validation failed: {}", errors);
         return ResponseEntity.badRequest().body(errors);
+    }
+
+    // Not logged here: the service has already recorded the refusal.
+    @ExceptionHandler(IncorrectCurrentPasswordException.class)
+    public ResponseEntity<Map<String, String>> handle(IncorrectCurrentPasswordException ex) {
+        return ResponseEntity.badRequest().body(Map.of("currentPassword", ex.getMessage()));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

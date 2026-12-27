@@ -1,6 +1,8 @@
 package com.jdw.usersrole.services;
 
 import com.jdw.usersrole.dtos.UserRequestDTO;
+import com.jdw.usersrole.dtos.UserUpdateRequestDTO;
+import com.jdw.usersrole.exceptions.IncorrectCurrentPasswordException;
 import com.jdw.usersrole.exceptions.ResourceExistsException;
 import com.jdw.usersrole.exceptions.ResourceNotFoundException;
 import com.jdw.usersrole.metrics.ExecutionTimeLogger;
@@ -89,11 +91,12 @@ public class UserService {
     }
 
     @ExecutionTimeLogger
-    public User updateUser(@NotNull Long id, @Valid UserRequestDTO userDTO, @NotNull String emailAddress) {
-        log.info("Updating user: user={}, requester={}", userDTO.emailAddress(), emailAddress);
+    public User updateUser(@NotNull Long id, @Valid UserUpdateRequestDTO userDTO, @NotNull String emailAddress) {
         User currentUser = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id " + id));
-        Long userId = getUserIdByEmailAddress(emailAddress);
+        User requester = getUserByEmailAddress(emailAddress);
+        Long userId = requester.id();
+        confirmCurrentPassword(requester, id, userDTO.currentPassword());
         Timestamp currentTime = Timestamp.from(Instant.now());
         User updatedUser = User.builder()
                 .id(id)
@@ -108,6 +111,26 @@ public class UserService {
                 .modifiedTime(currentTime)
                 .build();
         return userRepository.save(updatedUser);
+    }
+
+    // Requires the caller's own password, so a stolen token alone cannot take over an account.
+    private void confirmCurrentPassword(User requester, Long targetUserId, String currentPassword) {
+        boolean matched = matches(currentPassword, requester.password());
+        log.info("A credential change was checked: actorUserId={}, targetUserId={}, outcome={}",
+                requester.id(), targetUserId, matched ? "accepted" : "refused");
+        if (!matched) {
+            throw new IncorrectCurrentPasswordException();
+        }
+    }
+
+    // A stored hash that cannot be compared is refused like a wrong password. BCrypt
+    // answers false for most of them and throws for an out-of-range cost.
+    private boolean matches(String password, String hash) {
+        try {
+            return passwordEncoder.matches(password, hash);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     @ExecutionTimeLogger
