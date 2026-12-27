@@ -28,38 +28,31 @@ const (
 	fingerprintLabel = "amfp-"
 	alertNameLabel   = "amalert-"
 
-	// restoreSpacing separates the closes that fell due while the relay was
-	// down.
+	// restoreSpacing separates restored closes, which would otherwise all fall
+	// due together.
 	restoreSpacing = 2 * time.Minute
 	// defaultRestorePause separates the per-ticket reads of the start-up scan.
 	defaultRestorePause = 500 * time.Millisecond
 
 	restorePageSize   = 50
 	maxRestoreTickets = 200
-	commentPageSize   = 100
 	changelogPageSize = 100
 	maxChangelogPages = 10
 
 	jiraTime = "2006-01-02T15:04:05.000-0700"
 )
 
-// instanceMarkers appear on a ticket that more than one alert instance shares.
-var instanceMarkers = []string{"Also affected:", "Same alert re-fired with a new fingerprint"}
-
 // openTicket is an open ticket of the relay's that it may close.
 type openTicket struct {
 	key         IssueKey
 	fingerprint string
 	alertName   string
-	// shared is set when the description names further instances.
-	shared bool
 }
 
 // resolveNote is the relay's resolve note where it is a ticket's last comment.
 type resolveNote struct {
 	id         string
 	resolvedAt time.Time
-	shared     bool
 }
 
 type restoredClose struct {
@@ -121,20 +114,17 @@ func (p *Pipeline) restore(t openTicket, note resolveNote) {
 		p.log.Warn("restore: fingerprint tracking is full; ticket left open", "issue", t.key)
 		return
 	}
-	now := p.now()
-	var notBefore time.Time
-	if now.Sub(note.resolvedAt) >= p.closeGrace {
+	// The ticket does not say whether another instance on it is still firing.
+	// One that is notifies again within a grace period, so no restored close
+	// goes out sooner than that after this start.
+	notBefore := p.started.Add(p.closeGrace)
+	if p.nextRestored.After(notBefore) {
+		notBefore = p.nextRestored
+	}
+	if now := p.now(); now.After(notBefore) {
 		notBefore = now
-		if p.nextOverdue.After(now) {
-			notBefore = p.nextOverdue
-		}
-		p.nextOverdue = notBefore.Add(restoreSpacing)
 	}
-	// Which instance resolved is not on the ticket. One still firing notifies
-	// again well within a grace period, so wait that long from this start.
-	if full := p.started.Add(p.closeGrace); (t.shared || note.shared) && full.After(notBefore) {
-		notBefore = full
-	}
+	p.nextRestored = notBefore.Add(restoreSpacing)
 	p.active[t.fingerprint] = firing{issue: t.key, resolvedAt: note.resolvedAt,
 		restored: &restoredClose{noteID: note.id, alertName: t.alertName, notBefore: notBefore}}
 	p.log.Info("restored a pending close from its ticket",
@@ -196,16 +186,6 @@ type adfNode struct {
 	Content []adfNode `json:"content"`
 }
 
-func (n adfNode) plain() string {
-	var b strings.Builder
-	b.WriteString(n.Text)
-	for _, c := range n.Content {
-		b.WriteString(c.plain())
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
 // soleText is the body of a document that is one unformatted run of text, which
 // is how the relay writes its comments.
 func (n adfNode) soleText() (string, bool) {
@@ -214,10 +194,6 @@ func (n adfNode) soleText() (string, bool) {
 	}
 	t := n.Content[0].Content[0]
 	return t.Text, t.Type == "text" && len(t.Marks) == 0
-}
-
-func sharesInstances(text string) bool {
-	return slices.ContainsFunc(instanceMarkers, func(m string) bool { return strings.Contains(text, m) })
 }
 
 // OpenTickets lists the open tickets this relay filed, most recently updated
@@ -232,13 +208,12 @@ func (j *JiraClient) OpenTickets(ctx context.Context) ([]openTicket, error) {
 			Issues []struct {
 				Key    string `json:"key"`
 				Fields struct {
-					Labels      []string `json:"labels"`
-					Description adfNode  `json:"description"`
+					Labels []string `json:"labels"`
 				} `json:"fields"`
 			} `json:"issues"`
 			NextPageToken string `json:"nextPageToken"`
 		}
-		path := fmt.Sprintf("/rest/api/3/search/jql?fields=labels,description&maxResults=%d&jql=%s", restorePageSize, url.QueryEscape(jql))
+		path := fmt.Sprintf("/rest/api/3/search/jql?fields=labels&maxResults=%d&jql=%s", restorePageSize, url.QueryEscape(jql))
 		if token != "" {
 			path += "&nextPageToken=" + url.QueryEscape(token)
 		}
@@ -250,7 +225,7 @@ func (j *JiraClient) OpenTickets(ctx context.Context) ([]openTicket, error) {
 				break
 			}
 			read++
-			t := openTicket{key: IssueKey(issue.Key), shared: sharesInstances(issue.Fields.Description.plain())}
+			t := openTicket{key: IssueKey(issue.Key)}
 			for _, l := range issue.Fields.Labels {
 				if fp, ok := strings.CutPrefix(l, fingerprintLabel); ok {
 					t.fingerprint = fp
@@ -289,7 +264,7 @@ func (j *JiraClient) AwaitingClose(ctx context.Context, key IssueKey) (resolveNo
 			Created string  `json:"created"`
 		} `json:"comments"`
 	}
-	if err := j.getJSON(ctx, fmt.Sprintf("/rest/api/3/issue/%s/comment?orderBy=-created&maxResults=%d", key, commentPageSize), &page); err != nil {
+	if err := j.getJSON(ctx, fmt.Sprintf("/rest/api/3/issue/%s/comment?orderBy=-created&maxResults=1", key), &page); err != nil {
 		return resolveNote{}, false, err
 	}
 	if len(page.Comments) == 0 {
@@ -307,9 +282,6 @@ func (j *JiraClient) AwaitingClose(ctx context.Context, key IssueKey) (resolveNo
 		return resolveNote{}, false, nil
 	}
 	note := resolveNote{id: last.ID, resolvedAt: resolvedAt}
-	for _, c := range page.Comments {
-		note.shared = note.shared || sharesInstances(c.Body.plain())
-	}
 	noted, err := time.Parse(jiraTime, last.Created)
 	if err != nil {
 		return resolveNote{}, false, fmt.Errorf("jira comment time: %w", err)

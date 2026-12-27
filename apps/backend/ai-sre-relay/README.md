@@ -120,23 +120,26 @@ At start-up the relay reads its open tickets (label `ai-sre`, most recently
 updated first, at most 200, one every 500ms) and schedules a close for each one
 whose last comment is its own resolve note. The relay shares a Jira account with
 a person, so the note is recognised by its exact, unformatted text, not by its
-author. The close waits out what is left of `RESOLVED_CLOSE_GRACE`; those
-already over are 2 minutes apart, and go out on the next sweeps.
+author.
+
+No restored close goes out until a full `RESOLVED_CLOSE_GRACE` after start-up,
+however long ago the alert resolved: the ticket does not say whether another
+instance on it is still firing, and Alertmanager repeats a firing alert every 4
+hours, so one that is shows itself first. A restart within that period starts the
+wait again. The closes are then 2 minutes apart, and go out on the next sweeps.
 
 A ticket stays open if anything followed the note: any comment, or any status
-change. Both are read again just before the close. Data-loss tickets and tickets
-labelled `needs-human` are never restored. A ticket that names more than one
-instance waits a full grace period from start-up, so that one still firing can
-notify again, and no restored close goes out while the same alert name is being
-investigated. If Jira cannot be read, the scan is retried every
-`RESOLVED_SWEEP_INTERVAL`; alert handling does not wait for it.
+change. Both are read again just before the close. Data-loss tickets and
+tickets labelled `needs-human` are never restored. No restored close goes out
+while the same alert name is being investigated. If Jira cannot be read, the
+scan is retried every `RESOLVED_SWEEP_INTERVAL`; alert handling does not wait
+for it.
 
-The limit of this is that a ticket does not say which instances are still
-firing. An instance that left no comment — one of a batch behind the first
-analysis, or a repeat that was rate limited — can have its ticket closed by
-another instance's resolve note. So can an alert that fired again just before
-the restart without reaching the ticket. Its next notification reopens the
-ticket, or files a new one for an instance the ticket is not labelled with.
+The wait relies on a still-firing instance reaching the ticket: one whose
+notifications or Jira writes fail for the whole period can still have its ticket
+closed by another instance's resolve note. Its next successful notification
+reopens the ticket, or files a new one for an instance the ticket is not
+labelled with.
 
 A resolve held for a running investigation is lost if the relay stops before
 that investigation ends, and that ticket then waits for a human.

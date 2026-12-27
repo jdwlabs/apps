@@ -125,9 +125,9 @@ type Pipeline struct {
 	// firedSinceStart is kept until the start-up scan succeeds, so that it
 	// cannot schedule a close for an alert already seen firing; nil after.
 	firedSinceStart map[string]bool
-	// started and nextOverdue time the closes restored from tickets.
-	started, nextOverdue time.Time
-	restorePause         time.Duration
+	// started and nextRestored time the closes restored from tickets.
+	started, nextRestored time.Time
+	restorePause          time.Duration
 
 	// sweepMu keeps two sweeps — the ticker's and the one a resolve
 	// notification triggers — from racing onto the same ticket and closing it
