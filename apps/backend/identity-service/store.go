@@ -21,6 +21,7 @@ type Store interface {
 	UserByEmailAddress(ctx context.Context, emailAddress string) (User, error)
 	UserExists(ctx context.Context, emailAddress string) (bool, error)
 	CredentialByEmailAddress(ctx context.Context, emailAddress string) (Credential, error)
+	PasswordHashByUserID(ctx context.Context, userID int64) (string, error)
 	CreateUser(ctx context.Context, emailAddress, passwordHash string, actorUserID int64) (User, error)
 	UpdateUser(ctx context.Context, userID int64, emailAddress, passwordHash string, actorUserID int64) (User, error)
 	DeleteUser(ctx context.Context, userID int64) error
@@ -150,6 +151,21 @@ func (s *PostgresStore) CredentialByEmailAddress(ctx context.Context, emailAddre
 		credential.ProfileID = &profileID
 	}
 	return credential, nil
+}
+
+// PasswordHashByUserID reads the hash a credential change is checked against.
+// It returns the bare hash and nothing else, so the value has no path into a
+// response.
+func (s *PostgresStore) PasswordHashByUserID(ctx context.Context, userID int64) (string, error) {
+	var hash string
+	err := s.pool.QueryRow(ctx, `SELECT password FROM auth.users WHERE user_id = $1`, userID).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrUserNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("read password hash of user %d: %w", userID, err)
+	}
+	return hash, nil
 }
 
 func (s *PostgresStore) CreateUser(

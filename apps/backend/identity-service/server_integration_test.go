@@ -100,6 +100,43 @@ func credentialsBody(email string) string {
 	return fmt.Sprintf(`{"emailAddress":%q,"password":%q}`, email, fixturePassword)
 }
 
+// updateBody is the update the caller confirms with currentPassword. Every
+// account these suites create holds the fixture password.
+func updateBody(email, currentPassword string) string {
+	return fmt.Sprintf(`{"emailAddress":%q,"password":%q,"currentPassword":%q}`,
+		email, fixturePassword, currentPassword)
+}
+
+func TestAnUpdateWithoutTheCallersPasswordChangesNothing(t *testing.T) {
+	// Against real rows, which is the only place the hash lookup by id and the
+	// untouched row can both be observed.
+	service := newLiveService(t)
+	token := service.adminToken(t)
+	held := createUserFor(t, service.store, "proof-held@jdw.com")
+	target := createUserFor(t, service.store, "proof-kept@jdw.com")
+	path := fmt.Sprintf("/api/users/%d", target.ID)
+
+	// Onto a held address, which would be the frozen 500 if the write ran.
+	refused := service.do(t, http.MethodPut, path, token,
+		[]byte(updateBody(held.EmailAddress, wrongPassword)), "application/json")
+	if refused.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d (body %q)", refused.Code, http.StatusBadRequest, refused.Body.String())
+	}
+	unchanged, err := service.store.UserByID(t.Context(), target.ID)
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if unchanged.EmailAddress != target.EmailAddress || unchanged.ModifiedTime != target.ModifiedTime {
+		t.Errorf("a refused update changed the row: %+v", unchanged)
+	}
+
+	accepted := service.do(t, http.MethodPut, path, token,
+		[]byte(updateBody("proof-changed@jdw.com", fixturePassword)), "application/json")
+	if accepted.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", accepted.Code, http.StatusOK, accepted.Body.String())
+	}
+}
+
 func TestRegisteringAndThenSigningInProducesATokenTheServiceItselfAccepts(t *testing.T) {
 	// The whole point of this service, end to end: a password goes in, a token
 	// comes out, and that token is what the authenticated surface accepts. If
@@ -281,7 +318,7 @@ func TestNoResponseOnTheLiveSurfaceCarriesTheStoredHash(t *testing.T) {
 		service.getJSON(t, fmt.Sprintf("/api/users/%d", created.ID), token),
 		service.getJSON(t, "/api/users/email/"+email, token),
 		service.do(t, http.MethodPut, fmt.Sprintf("/api/users/%d", created.ID), token,
-			[]byte(credentialsBody(email)), "application/json"),
+			[]byte(updateBody(email, fixturePassword)), "application/json"),
 	} {
 		body := response.Body.String()
 		for _, forbidden := range []string{"password", "$2a$", "$2b$", "$2y$", fixturePassword} {
@@ -487,7 +524,7 @@ func TestUpdatingOntoAValueAlreadyHeldIsTheFrozenFiveHundred(t *testing.T) {
 	}
 
 	response := service.do(t, http.MethodPut, fmt.Sprintf("/api/users/%d", moving.ID), token,
-		[]byte(credentialsBody("taken@jdw.com")), "application/json")
+		[]byte(updateBody("taken@jdw.com", fixturePassword)), "application/json")
 
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d (body %q)",

@@ -151,7 +151,8 @@ func TestAnUpdateToAMissingUserRefusesBeforeItEncodes(t *testing.T) {
 	// far above a refusal without one.
 	const bcryptRoundFloor = 5 * time.Millisecond
 	server := parityServer(t, missingUserStore{})
-	body := `{"emailAddress":"nobody@jdw.com","password":"` + fixturePassword + `"}`
+	body := `{"emailAddress":"nobody@jdw.com","password":"` + fixturePassword +
+		`","currentPassword":"` + fixturePassword + `"}`
 
 	shortest := time.Hour
 	for range 3 {

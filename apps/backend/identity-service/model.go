@@ -143,8 +143,8 @@ func (c Credential) LogValue() slog.Value {
 	)
 }
 
-// UserRequest is the registration, creation and update body. Both fields are
-// required on all three. Each is a pointer so an absent field is
+// UserRequest is the registration, sign-in and creation body, and the base of
+// the update body. Both fields are required. Each is a pointer so an absent field is
 // distinguishable from an empty one, which is what lets the validation below
 // reproduce @NotNull rather than guess at it.
 type UserRequest struct {
@@ -175,6 +175,37 @@ func (r UserRequest) emailAddress() string {
 		return ""
 	}
 	return *r.EmailAddress
+}
+
+// UserUpdateRequest is the update body. CurrentPassword is the caller's own
+// password, also when they are updating somebody else.
+type UserUpdateRequest struct {
+	UserRequest
+	CurrentPassword *string `json:"currentPassword"`
+}
+
+// String redacts both passwords, and has to be declared here: the one promoted
+// from the embedded UserRequest would drop this type's own field silently.
+func (r UserUpdateRequest) String() string {
+	return "UserUpdateRequest[emailAddress=" + r.emailAddress() + ", password=***, currentPassword=***]"
+}
+
+func (r UserUpdateRequest) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("emailAddress", r.emailAddress()),
+		slog.String("password", "***"),
+		slog.String("currentPassword", "***"),
+	)
+}
+
+// Validate applies no password policy to CurrentPassword: a stored password may
+// predate today's rules and must still be provable.
+func (r UserUpdateRequest) Validate() map[string]string {
+	errors := r.UserRequest.Validate()
+	if isBlank(r.CurrentPassword) {
+		errors["currentPassword"] = "currentPassword is mandatory"
+	}
+	return errors
 }
 
 // emailPattern is the regexp the DTO's @Email declares. It is half the

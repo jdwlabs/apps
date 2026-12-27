@@ -114,6 +114,10 @@ func (stubStore) CredentialByEmailAddress(_ context.Context, emailAddress string
 	}, nil
 }
 
+func (stubStore) PasswordHashByUserID(context.Context, int64) (string, error) {
+	return fixturePasswordHash, nil
+}
+
 func (stubStore) CreateUser(context.Context, string, string, int64) (User, error) {
 	return fixtureUser(), nil
 }
@@ -317,6 +321,9 @@ const validCredentialsBody = `{"emailAddress":"` + selfEmail + `","password":"` 
 
 const validUserBody = `{"emailAddress":"new@jdw.com","password":"` + fixturePassword + `"}`
 
+const validUpdateBody = `{"emailAddress":"new@jdw.com","password":"` + fixturePassword +
+	`","currentPassword":"` + fixturePassword + `"}`
+
 const validRoleBody = `{"name":"AUDITOR","description":"Reads everything, writes nothing."}`
 
 // ordinaryRoleIDList and ordinaryUserIDList stay clear of the elevated role, so
@@ -353,7 +360,7 @@ func parityCases() []parityCase {
 		},
 		{
 			operation: "updateUser", method: http.MethodPut, path: "/api/users/1",
-			rule: authz.RuleAdminOrSelfByUserID, successStatus: http.StatusOK, body: jsonBody(validUserBody),
+			rule: authz.RuleAdminOrSelfByUserID, successStatus: http.StatusOK, body: jsonBody(validUpdateBody),
 		},
 		{
 			operation: "deleteUser", method: http.MethodDelete, path: "/api/users/1",

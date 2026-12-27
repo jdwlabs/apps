@@ -72,6 +72,9 @@ the result away, so it costs what a real check costs. Without it the two
 identical refusals would still be told apart by their durations, which is
 `DaoAuthenticationProvider.mitigateAgainstTimingAttack` reproduced.
 
+`PUT /api/users/{userId}` writes only when `currentPassword` is the caller's own
+password, also when an admin updates somebody else; a wrong or missing one is a 400. Other sessions are not signed out.
+
 Neither the stored hash nor a cleartext password can reach a log line: both
 types that hold one implement `LogValue`, which is what the JSON handler this
 service installs actually consults — it marshals with `encoding/json` and never

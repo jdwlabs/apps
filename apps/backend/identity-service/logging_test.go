@@ -64,6 +64,10 @@ func (brokenStore) CredentialByEmailAddress(context.Context, string) (Credential
 	return Credential{}, errStoreUnavailable
 }
 
+func (brokenStore) PasswordHashByUserID(context.Context, int64) (string, error) {
+	return "", errStoreUnavailable
+}
+
 func (brokenStore) CreateUser(context.Context, string, string, int64) (User, error) {
 	return User{}, errStoreUnavailable
 }
