@@ -76,6 +76,8 @@ type firing struct {
 	// pending-close clock and the time named on the ticket; a re-fire clears
 	// it again.
 	resolvedAt time.Time
+	// cleared is the resolvedAt that an all-clear in Discord already covers.
+	cleared time.Time
 	// value is the headline number of the last investigated firing, so a
 	// repeat whose value grew is not mistaken for a repeat of the same news.
 	value    float64
@@ -552,6 +554,33 @@ func (p *Pipeline) startCloseLocked(a Alert, f firing) (IssueKey, time.Time, boo
 	return f.issue, f.resolvedAt, true
 }
 
+// claimAllClear reports whether the caller should post the all-clear for issue:
+// nothing tracked on it still fires, and no earlier post covers every resolve.
+// Checking and marking under one lock leaves one post when the last instances
+// of a group resolve on different workers.
+func (p *Pipeline) claimAllClear(issue IssueKey) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var uncovered []string
+	for fp, f := range p.active {
+		if f.issue != issue {
+			continue
+		}
+		if f.resolvedAt.IsZero() {
+			return false
+		}
+		if !f.cleared.Equal(f.resolvedAt) {
+			uncovered = append(uncovered, fp)
+		}
+	}
+	for _, fp := range uncovered {
+		f := p.active[fp]
+		f.cleared = f.resolvedAt
+		p.active[fp] = f
+	}
+	return len(uncovered) > 0
+}
+
 // cancelPendingClose withdraws a scheduled close because the alert is firing
 // again. It reports whether there was one to withdraw.
 func (p *Pipeline) cancelPendingClose(a Alert) (IssueKey, bool) {
@@ -786,10 +815,14 @@ func (p *Pipeline) handleResolved(ctx context.Context, a Alert) error {
 		if err := p.jira.NoteResolved(rctx, issue, at); err != nil {
 			log.Error("resolve note failed", "issue", issue, "err", err)
 		}
-		// The investigation was announced in Discord; its resolution is the
-		// other half of that story and nothing else tells it.
-		if derr := p.discord.Notify(rctx, a, Analysis{RootCause: resolveNotice(issue, at, p.closeGrace)}, issue, nil, nil); derr != nil {
-			log.Error("discord resolve notice failed", "issue", issue, "err", derr)
+		// The investigation was announced in Discord once for the whole group;
+		// its resolution is the other half of that story and nothing else tells
+		// it. One post per instance would bury other alerts, and one before the
+		// last instance clears would call a live incident resolved.
+		if p.claimAllClear(issue) {
+			if derr := p.discord.Notify(rctx, a, Analysis{RootCause: resolveNotice(issue, at, p.closeGrace)}, issue, nil, nil); derr != nil {
+				log.Error("discord resolve notice failed", "issue", issue, "err", derr)
+			}
 		}
 		log.Info("alert resolved; ticket close pending",
 			"issue", issue, "resolved_at", at, "grace", p.closeGrace.String())
