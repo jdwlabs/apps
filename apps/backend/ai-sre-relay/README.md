@@ -130,7 +130,10 @@ wait again. The closes are then 2 minutes apart, and go out on the next sweeps.
 
 A ticket stays open if anything followed the note: any comment, or any status
 change. Both are read again just before the close. Data-loss tickets and
-tickets labelled `needs-human` are never restored. No restored close goes out
+tickets labelled `needs-human` are never restored. Neither are the two NVMe
+drive alerts, which Alertmanager repeats only every 120 hours: silence for a
+grace period does not show that no other drive is still failing, so after a
+restart a person closes those tickets. No restored close goes out
 while the same alert name is being investigated. If Jira cannot be read, the
 scan is retried every `RESOLVED_SWEEP_INTERVAL`; alert handling does not wait
 for it.

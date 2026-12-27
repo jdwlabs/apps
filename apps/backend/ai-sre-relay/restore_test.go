@@ -276,6 +276,12 @@ func TestRestoreLeavesTicketsOpen(t *testing.T) {
 		"data loss by alert name": func(_ *board, tk *boardTicket) {
 			tk.labels = []string{"amfp-a", "ai-sre", "amalert-mcworldchunkslost"}
 		},
+		"failing drive, repeated every 120h": func(_ *board, tk *boardTicket) {
+			tk.labels = []string{"amfp-a", "ai-sre", (&JiraClient{}).alertLabel(Alert{Labels: map[string]string{"alertname": "HardwareHostNvmeFailing"}})}
+		},
+		"unread drive wear, repeated every 120h": func(_ *board, tk *boardTicket) {
+			tk.labels = []string{"amfp-a", "ai-sre", (&JiraClient{}).alertLabel(Alert{Labels: map[string]string{"alertname": "HardwareHostNvmeWearMetricsMissing"}})}
+		},
 		"not filed by the relay": func(_ *board, tk *boardTicket) { tk.labels = []string{"amfp-a"} },
 		"no note at all":         func(_ *board, tk *boardTicket) { tk.comments = nil },
 		"already done":           func(_ *board, tk *boardTicket) { tk.category = "done" },
