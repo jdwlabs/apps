@@ -51,6 +51,18 @@ test.describe('identity', () => {
     },
     async ({ newEphemeralUser }) => {
       const user = await newEphemeralUser();
+      const refused = await user.clients.identity.PUT('/api/users/{userId}', {
+        params: { path: { userId: user.id } },
+        body: {
+          emailAddress: user.credentials.emailAddress,
+          password: user.credentials.password,
+          currentPassword: generatePassword(),
+        },
+      });
+      expect(refused.response.status).toBe(400);
+      expect(refused.error).toEqual({
+        currentPassword: 'current password is incorrect',
+      });
       const updated = await user.clients.identity.PUT('/api/users/{userId}', {
         params: { path: { userId: user.id } },
         body: {
