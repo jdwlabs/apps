@@ -25,6 +25,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | `resolved`, fingerprint known                  | Comments the resolve time, posts a Discord notice, starts the grace window                     |
 | `resolved`, fingerprint untracked              | Recovers the ticket by its `amfp-<fingerprint>` label and adopts it, then as above             |
 | `resolved`, no open ticket for the fingerprint | No-op — a resolve never opens a ticket                                                         |
+| `resolved` while that alert is investigated    | Held, then applied when the investigation ends; dropped if the alert has fired again since     |
 | Grace window elapsed, ticket still open        | Transitions the ticket to Done, then comments the resolve time; `tickets_auto_closed_total` +1 |
 | Transition landed, closing comment did not     | Counted as closed and logged at Error; never retried, since the ticket is already Done         |
 | Grace window elapsed, ticket closed by a human | Drops the pending close, comments nothing                                                      |
@@ -121,6 +122,9 @@ between the resolve and the end of the grace window, that ticket waits for a
 human. This is the benign failure — the pre-existing behaviour, a ticket that
 stays open — rather than a persisted timer firing against state that no longer
 holds, which is why the state was left in memory.
+
+A resolve held for a running investigation is lost if the relay stops before
+that investigation ends, and that ticket then waits for a human.
 
 One rough edge sits here: a resolve's Jira work runs on a 60s budget of its
 own, detached from the per-alert deadline, while shutdown drains for 25s. A
