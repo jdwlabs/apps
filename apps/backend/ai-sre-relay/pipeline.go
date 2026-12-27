@@ -51,6 +51,11 @@ type jiraUpserter interface {
 	// alert. The relay's own fingerprint tracking does not survive a restart;
 	// the ticket does.
 	FindOpenByFingerprint(ctx context.Context, a Alert) (IssueKey, error)
+	// OpenTickets lists the open tickets this relay filed and may close.
+	OpenTickets(ctx context.Context) ([]openTicket, error)
+	// AwaitingClose reports whether a ticket's last word is still the relay's
+	// own resolve note, with no comment or status change after it.
+	AwaitingClose(ctx context.Context, key IssueKey) (resolveNote, bool, error)
 }
 type prOpener interface {
 	OpenPR(ctx context.Context, p Patch, issue IssueKey) (PRLink, error)
@@ -85,6 +90,8 @@ type firing struct {
 	// unnamed marks an instance that joined the ticket late and still has to
 	// be written on it; posted, that Discord has named it meanwhile.
 	unnamed, posted bool
+	// restored is set on a pending close recovered from the ticket at start-up.
+	restored *restoredClose
 }
 
 // resolveHandlingTimeout bounds the Jira and Discord work one resolve
@@ -115,6 +122,12 @@ type Pipeline struct {
 	active map[string]firing
 	// investigating holds the fingerprints whose firing is being handled.
 	investigating map[string]*investigation
+	// firedSinceStart is kept until the start-up scan succeeds, so that it
+	// cannot schedule a close for an alert already seen firing; nil after.
+	firedSinceStart map[string]bool
+	// started and nextOverdue time the closes restored from tickets.
+	started, nextOverdue time.Time
+	restorePause         time.Duration
 
 	// sweepMu keeps two sweeps — the ticker's and the one a resolve
 	// notification triggers — from racing onto the same ticket and closing it
@@ -144,11 +157,14 @@ func NewPipeline(h holmesInvestigator, pg patcher, j jiraUpserter, gh prOpener, 
 		dataloss:   defaultDatalossPolicy(),
 		active:     map[string]firing{},
 
-		investigating: map[string]*investigation{},
+		investigating:   map[string]*investigation{},
+		firedSinceStart: map[string]bool{},
+		restorePause:    defaultRestorePause,
 	}
 	for _, opt := range opts {
 		opt(p)
 	}
+	p.started = p.now()
 	return p
 }
 
@@ -523,12 +539,14 @@ func (p *Pipeline) adoptResolved(a Alert, issue IssueKey) (IssueKey, time.Time, 
 	return p.startCloseLocked(a, f)
 }
 
-// startCloseLocked stamps the resolve time on a tracked firing. Callers hold
-// p.mu.
+// startCloseLocked stamps the resolve time on a tracked firing. A restored
+// close gives way to a later resolve: the alert fired again in between without
+// this process seeing it. Callers hold p.mu.
 func (p *Pipeline) startCloseLocked(a Alert, f firing) (IssueKey, time.Time, bool) {
-	if !f.resolvedAt.IsZero() {
+	if !f.resolvedAt.IsZero() && (f.restored == nil || !p.resolveTime(a).After(f.resolvedAt.Add(time.Second))) {
 		return f.issue, f.resolvedAt, false
 	}
+	f.restored = nil
 	f.resolvedAt = p.resolveTime(a)
 	p.active[a.Fingerprint] = f
 	return f.issue, f.resolvedAt, true
@@ -550,7 +568,7 @@ func (p *Pipeline) cancelPendingClose(a Alert) (IssueKey, bool) {
 	if !ok || f.resolvedAt.IsZero() {
 		return "", false
 	}
-	f.resolvedAt = time.Time{}
+	f.resolvedAt, f.restored = time.Time{}, nil
 	p.active[a.Fingerprint] = f
 	return f.issue, true
 }
@@ -560,21 +578,30 @@ type pendingClose struct {
 	fingerprint string
 	issue       IssueKey
 	resolvedAt  time.Time
+	restored    *restoredClose
+}
+
+// elapsed reports whether a tracked firing's close is due.
+func (p *Pipeline) elapsed(f firing, now time.Time) bool {
+	if f.issue == "" || f.resolvedAt.IsZero() || now.Sub(f.resolvedAt) < p.closeGrace {
+		return false
+	}
+	return f.restored == nil || !now.Before(f.restored.notBefore)
 }
 
 // dueCloses snapshots the tickets whose grace window has elapsed. The Jira
 // calls that follow run outside the lock, so a webhook arriving mid-sweep is
 // never blocked behind them.
 func (p *Pipeline) dueCloses() []pendingClose {
-	cutoff := p.now().Add(-p.closeGrace)
+	now := p.now()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var due []pendingClose
 	for fp, f := range p.active {
-		if f.issue == "" || f.resolvedAt.IsZero() || f.resolvedAt.After(cutoff) {
+		if !p.elapsed(f, now) {
 			continue
 		}
-		due = append(due, pendingClose{fingerprint: fp, issue: f.issue, resolvedAt: f.resolvedAt})
+		due = append(due, pendingClose{fingerprint: fp, issue: f.issue, resolvedAt: f.resolvedAt, restored: f.restored})
 	}
 	return due
 }
@@ -611,20 +638,19 @@ func (p *Pipeline) clearPendingClose(fingerprint string, resolvedAt time.Time) b
 
 // dueClose returns one fingerprint's elapsed pending close, if it has one.
 func (p *Pipeline) dueClose(fingerprint string) (pendingClose, bool) {
-	cutoff := p.now().Add(-p.closeGrace)
+	now := p.now()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	f, ok := p.active[fingerprint]
-	if !ok || f.issue == "" || f.resolvedAt.IsZero() || f.resolvedAt.After(cutoff) {
+	if !ok || !p.elapsed(f, now) {
 		return pendingClose{}, false
 	}
-	return pendingClose{fingerprint: fingerprint, issue: f.issue, resolvedAt: f.resolvedAt}, true
+	return pendingClose{fingerprint: fingerprint, issue: f.issue, resolvedAt: f.resolvedAt, restored: f.restored}, true
 }
 
 // SweepResolved closes every ticket whose alert has stayed resolved for the
 // grace period. It is driven by a periodic sweep rather than by per-ticket
-// timers, so a restart drops pending closes instead of leaving a timer to fire
-// against stale state.
+// timers, so a pending close is judged against the state at the time it is due.
 func (p *Pipeline) SweepResolved(ctx context.Context) {
 	p.sweepMu.Lock()
 	defer p.sweepMu.Unlock()
@@ -672,6 +698,9 @@ func (p *Pipeline) closeIfStillDue(ctx context.Context, due pendingClose) {
 		// Each fingerprint's own resolve schedules its own close, so the last
 		// one to clear is the one that closes the ticket.
 		log.Info("pending close deferred: other alerts on this ticket are still firing")
+		return
+	}
+	if due.restored != nil && !p.restoredStillWanted(ctx, log, due) {
 		return
 	}
 	// Re-read after the status round-trip: a re-fire during it has cancelled

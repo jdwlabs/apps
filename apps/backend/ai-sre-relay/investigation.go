@@ -85,6 +85,9 @@ func (p *Pipeline) holdResolve(a Alert) bool {
 
 // markFiringLocked withdraws a held resolve: the alert has fired since.
 func (p *Pipeline) markFiringLocked(a Alert) {
+	if p.firedSinceStart != nil && len(p.firedSinceStart) < maxTrackedFirings {
+		p.firedSinceStart[a.Fingerprint] = true
+	}
 	if inv := p.investigating[a.Fingerprint]; inv != nil {
 		inv.resolve, inv.refired = nil, true
 	}

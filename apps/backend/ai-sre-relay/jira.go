@@ -383,9 +383,7 @@ func (j *JiraClient) NoteRefire(ctx context.Context, key IssueKey, count int) er
 func (j *JiraClient) NoteResolved(ctx context.Context, key IssueKey, resolvedAt time.Time) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	_, err := j.commentOn(ctx, key, fmt.Sprintf(
-		"✅ Alertmanager reported this alert resolved at %s. This ticket closes automatically if the alert stays resolved; a re-fire before then cancels the close.",
-		stamp(resolvedAt)))
+	_, err := j.commentOn(ctx, key, resolveNotePrefix+stamp(resolvedAt)+resolveNoteSuffix)
 	return err
 }
 

@@ -169,9 +169,8 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	// Pending closes are evaluated on a sweep rather than a per-ticket timer:
-	// the tracked state is in-process only, so a restart drops pending closes
-	// instead of leaving a timer to fire against state that no longer holds.
+	// Pending closes are evaluated on a sweep rather than a per-ticket timer.
+	// They are held in memory, so a start reads them back from the tickets.
 	sweepEvery := envDuration("RESOLVED_SWEEP_INTERVAL", 10*time.Minute)
 	sweepCtx, stopSweeping := context.WithCancel(context.Background())
 	defer stopSweeping()
@@ -188,6 +187,23 @@ func main() {
 				tickCtx, tickCancel := context.WithTimeout(sweepCtx, sweepEvery)
 				pipeline.SweepResolved(tickCtx)
 				tickCancel()
+			}
+		}
+	}()
+
+	// Off the request path, and retried: Jira being down at start-up must
+	// neither stop the relay nor delay an alert.
+	go func() {
+		for {
+			err := pipeline.RestorePending(sweepCtx)
+			if err == nil || sweepCtx.Err() != nil {
+				return
+			}
+			log.Error("restoring pending closes failed; will retry", "err", err, "in", sweepEvery.String())
+			select {
+			case <-sweepCtx.Done():
+				return
+			case <-time.After(sweepEvery):
 			}
 		}
 	}()

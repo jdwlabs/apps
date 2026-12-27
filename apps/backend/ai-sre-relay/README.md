@@ -26,6 +26,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | `resolved`, fingerprint untracked              | Recovers the ticket by its `amfp-<fingerprint>` label and adopts it, then as above             |
 | `resolved`, no open ticket for the fingerprint | No-op — a resolve never opens a ticket                                                         |
 | `resolved` while that alert is investigated    | Held, then applied when the investigation ends; dropped if the alert has fired again since     |
+| Relay start                                    | Schedules again the closes whose resolve note is still the ticket's last word                  |
 | Grace window elapsed, ticket still open        | Transitions the ticket to Done, then comments the resolve time; `tickets_auto_closed_total` +1 |
 | Transition landed, closing comment did not     | Counted as closed and logged at Error; never retried, since the ticket is already Done         |
 | Grace window elapsed, ticket closed by a human | Drops the pending close, comments nothing                                                      |
@@ -104,24 +105,38 @@ fixed conditions sitting in an open ticket for days.
 ### Restart behaviour
 
 Fingerprint state is in-process only, by choice: the relay is a 32Mi replica
-with no datastore. The ticket outlives the process, though, and both directions
-recover from it — a firing alert finds its ticket through the `amfp-` label
-search in the upsert, and a resolve for a fingerprint this process never saw
-does the same lookup before giving up. Neither direction is stranded by a
-restart.
+with no datastore. The ticket outlives the process, though, and everything that
+matters is recovered from it — a firing alert finds its ticket through the
+`amfp-` label search in the upsert, a resolve for a fingerprint this process
+never saw does the same lookup before giving up, and a close that was pending is
+read back at start-up.
 
 A restart also forgets the failure notices' state, so a still-failing
 investigator is announced again and each failing alert instance may get one
 more comment. Investigations queued or running past the 25s shutdown drain are lost
 without a ticket until Alertmanager next notifies.
 
-What a restart does lose is a close already _pending_: the resolve time that
-started the grace window lives only in memory, and Alertmanager sends a
-resolved notification once rather than repeating it. If the relay restarts
-between the resolve and the end of the grace window, that ticket waits for a
-human. This is the benign failure — the pre-existing behaviour, a ticket that
-stays open — rather than a persisted timer firing against state that no longer
-holds, which is why the state was left in memory.
+At start-up the relay reads its open tickets (label `ai-sre`, most recently
+updated first, at most 200, one every 500ms) and schedules a close for each one
+whose last comment is its own resolve note. The relay shares a Jira account with
+a person, so the note is recognised by its exact, unformatted text, not by its
+author. The close waits out what is left of `RESOLVED_CLOSE_GRACE`; those
+already over are 2 minutes apart, and go out on the next sweeps.
+
+A ticket stays open if anything followed the note: any comment, or any status
+change. Both are read again just before the close. Data-loss tickets and tickets
+labelled `needs-human` are never restored. A ticket that names more than one
+instance waits a full grace period from start-up, so that one still firing can
+notify again, and no restored close goes out while the same alert name is being
+investigated. If Jira cannot be read, the scan is retried every
+`RESOLVED_SWEEP_INTERVAL`; alert handling does not wait for it.
+
+The limit of this is that a ticket does not say which instances are still
+firing. An instance that left no comment — one of a batch behind the first
+analysis, or a repeat that was rate limited — can have its ticket closed by
+another instance's resolve note. So can an alert that fired again just before
+the restart without reaching the ticket. Its next notification reopens the
+ticket, or files a new one for an instance the ticket is not labelled with.
 
 A resolve held for a running investigation is lost if the relay stops before
 that investigation ends, and that ticket then waits for a human.
@@ -288,11 +303,13 @@ from the Jira board alone.
    intended: the condition came back. The ticket is the right place for it.
 4. **Logs show `pending close dropped: ticket is already closed`.** A human got
    there first; the relay left the ticket alone.
-5. **Nothing at all for the fingerprint.** The relay restarted between the
-   resolve notification and the end of the grace window, and Alertmanager does
-   not repeat a resolve. Close the ticket by hand. A resolve arriving _after_
-   a restart is fine — the relay looks the ticket up by its `amfp-` label and
-   adopts it, logging `resolve: adopted an existing ticket`.
+5. **Nothing at all for the fingerprint.** After a restart, look for
+   `restored a pending close from its ticket`. Without it, something followed
+   the resolve note on the ticket, the ticket is held for a human, or the relay
+   stopped before it could write the note. Close such a ticket by hand. `restoring
+pending closes failed` means Jira could not be read; the scan is retried.
+6. **Logs show `pending close dropped: the ticket was touched`.** A comment or
+   status change after the resolve note called off a restored close.
 
 The relay's Jira workflow transitions are resolved by target **status
 category**, never by transition id — both the close and the reopen path pick
