@@ -6,6 +6,7 @@ import com.jdw.usersrole.exceptions.ResourceExistsException;
 import com.jdw.usersrole.exceptions.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -16,12 +17,15 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
 @ControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+    private static final MediaType PLAIN_TEXT = new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8);
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handle(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
@@ -44,7 +48,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<String> handle(ResourceNotFoundException ex) {
         log.warn(ex.toString());
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+        // Set explicitly: a String body otherwise takes its label from the Accept header.
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(PLAIN_TEXT).body(ex.getMessage());
     }
 
     @ExceptionHandler(ResourceExistsException.class)
