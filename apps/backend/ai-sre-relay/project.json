@@ -40,7 +40,7 @@
       "options": {
         "commands": [
           {
-            "command": "bash scripts/build-image.sh ai-sre-relay \"$(bash scripts/resolve-version.sh ai-sre-relay)\" {projectRoot}/Dockerfile \"Alert relay service for the jdwlabs AI-SRE stack\" --platform linux/amd64,linux/arm64 --push",
+            "command": "bash scripts/build-image.sh ai-sre-relay \"$(bash scripts/resolve-version.sh ai-sre-relay)\" {projectRoot}/Dockerfile \"Alert relay service for the jdwlabs AI-SRE stack\" --platform linux/amd64 --push",
             "forwardAllArgs": false
           }
         ],

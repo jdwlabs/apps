@@ -57,7 +57,7 @@
       "options": {
         "commands": [
           {
-            "command": "bash scripts/build-image.sh profile-service \"$(bash scripts/resolve-version.sh profile-service)\" {projectRoot}/Dockerfile \"Profiles, addresses and icons API for the jdwlabs platform\" --platform linux/amd64,linux/arm64 --push",
+            "command": "bash scripts/build-image.sh profile-service \"$(bash scripts/resolve-version.sh profile-service)\" {projectRoot}/Dockerfile \"Profiles, addresses and icons API for the jdwlabs platform\" --platform linux/amd64 --push",
             "forwardAllArgs": false
           }
         ],

@@ -58,7 +58,7 @@
       "options": {
         "commands": [
           {
-            "command": "bash scripts/build-image.sh identity-service \"$(bash scripts/resolve-version.sh identity-service)\" {projectRoot}/Dockerfile \"Authentication, users and roles API for the jdwlabs platform\" --platform linux/amd64,linux/arm64 --push",
+            "command": "bash scripts/build-image.sh identity-service \"$(bash scripts/resolve-version.sh identity-service)\" {projectRoot}/Dockerfile \"Authentication, users and roles API for the jdwlabs platform\" --platform linux/amd64 --push",
             "forwardAllArgs": false
           }
         ],

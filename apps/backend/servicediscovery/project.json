@@ -42,7 +42,7 @@
       "options": {
         "commands": [
           {
-            "command": "bash scripts/build-image.sh servicediscovery \"$(bash scripts/resolve-version.sh servicediscovery)\" {projectRoot}/Dockerfile \"Micro-frontend service discovery API for the jdwlabs platform\" --platform linux/amd64,linux/arm64 --push",
+            "command": "bash scripts/build-image.sh servicediscovery \"$(bash scripts/resolve-version.sh servicediscovery)\" {projectRoot}/Dockerfile \"Micro-frontend service discovery API for the jdwlabs platform\" --platform linux/amd64 --push",
             "forwardAllArgs": false
           }
         ],
