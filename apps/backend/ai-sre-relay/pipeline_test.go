@@ -72,6 +72,12 @@ func (f *fakeJira) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 
 func (f *fakeJira) Unrecorded(IssueKey, Alert) []Alert { return nil }
 
+func (f *fakeJira) OpenTickets(context.Context) ([]openTicket, error) { return nil, nil }
+
+func (f *fakeJira) AwaitingClose(context.Context, IssueKey) (resolveNote, bool, error) {
+	return resolveNote{}, false, nil
+}
+
 func (f *fakeJira) NoteSiblings(_ context.Context, _ IssueKey, alerts []Alert) ([]Alert, []Alert, error) {
 	for _, a := range alerts {
 		f.listed = append(f.listed, a.Fingerprint)
@@ -227,6 +233,14 @@ func (fakeJiraErr) Upsert(context.Context, Alert, Analysis) (IssueKey, error) {
 }
 
 func (fakeJiraErr) Unrecorded(_ IssueKey, a Alert) []Alert { return []Alert{a} }
+
+func (fakeJiraErr) OpenTickets(context.Context) ([]openTicket, error) {
+	return nil, errors.New("jira down")
+}
+
+func (fakeJiraErr) AwaitingClose(context.Context, IssueKey) (resolveNote, bool, error) {
+	return resolveNote{}, false, errors.New("jira down")
+}
 
 func (fakeJiraErr) IsOpen(context.Context, IssueKey) (bool, error) {
 	return false, errors.New("jira down")
