@@ -1,8 +1,7 @@
 # ADR: mission/about content stays static Markdown, not a new MFE
 
-Status: proposed. Scoping decision for a candidate new frontend; no code in this
-repo changes as a result. Needs maintainer acceptance before the ticket that
-raised the question is closed.
+Status: accepted 2026-12-27. Scoping decision for a candidate new frontend; no
+code in this repo changes as a result.
 
 Numbering and structure follow the convention established by `0001` and `0002`
 in this repo: `# ADR:` title, a `Status:` line, then Problem / Options
