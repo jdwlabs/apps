@@ -117,13 +117,14 @@ type Address struct {
 	ModifiedTime     Timestamp `json:"modifiedTime"`
 }
 
-// ProfileIcon carries the stored bytes as well as the metadata. ID is a
+// ProfileIcon carries the metadata and, outside a listing, the stored bytes:
+// Icon is nil when they were not read, and the property is then absent. ID is a
 // surrogate no route accepts and no lookup uses; the icon's identifier is
 // ProfileID.
 type ProfileIcon struct {
 	ID               int64     `json:"id"`
 	ProfileID        int64     `json:"profileId"`
-	Icon             []byte    `json:"icon"`
+	Icon             []byte    `json:"icon,omitzero"`
 	CreatedByUserID  int64     `json:"createdByUserId"`
 	CreatedTime      Timestamp `json:"createdTime"`
 	ModifiedByUserID int64     `json:"modifiedByUserId"`

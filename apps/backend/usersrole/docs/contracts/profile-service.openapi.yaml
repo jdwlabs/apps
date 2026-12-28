@@ -328,6 +328,17 @@ paths:
       tags: [profiles]
       operationId: getProfiles
       summary: List profiles, one page at a time.
+      description: |
+        A listed profile's `icon` carries the icon's metadata without the image:
+        `ProfileIcon.icon` is absent. `icon` is still null for a profile that has
+        none. Read the profile, or `/api/profiles/{profileId}/icon`, for the
+        bytes.
+      x-behaviour-change:
+        today: |
+          `usersrole` embeds every listed profile's icon bytes, base64-encoded.
+        frozenAs: |
+          `profile-service` neither reads the bytes nor returns them, because a
+          page of full-size icons exceeds the memory the service is given.
       x-authorization:
         rule: ADMIN
         preAuthorize: "hasAuthority('ADMIN')"
@@ -1330,7 +1341,9 @@ components:
         icon:
           type: string
           contentEncoding: base64
-          description: The stored bytes, base64-encoded in JSON.
+          description: |
+            The stored bytes, base64-encoded in JSON. Absent from a listing —
+            see `GET /api/profiles`.
         createdByUserId:
           type: integer
           format: int64

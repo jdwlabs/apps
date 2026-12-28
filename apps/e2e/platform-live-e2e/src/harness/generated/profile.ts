@@ -9,7 +9,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List profiles, one page at a time. */
+        /**
+         * List profiles, one page at a time.
+         * @description A listed profile's `icon` carries the icon's metadata without the image:
+         *     `ProfileIcon.icon` is absent. `icon` is still null for a profile that has
+         *     none. Read the profile, or `/api/profiles/{profileId}/icon`, for the
+         *     bytes.
+         */
         get: operations["getProfiles"];
         put?: never;
         /**
@@ -304,7 +310,10 @@ export interface components {
              * @description The icon's identifier. At most one icon per profile.
              */
             profileId?: number;
-            /** @description The stored bytes, base64-encoded in JSON. */
+            /**
+             * @description The stored bytes, base64-encoded in JSON. Absent from a listing —
+             *     see `GET /api/profiles`.
+             */
             icon?: string;
             /** Format: int64 */
             createdByUserId?: number;

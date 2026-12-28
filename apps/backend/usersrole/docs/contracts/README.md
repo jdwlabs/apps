@@ -328,9 +328,9 @@ Two further findings support that claim:
 
 ## Everything these documents change
 
-"Frozen" does not mean identical. Six behaviours differ from the application as
-the audit found it — five of them still differ from what runs today, and the
-sixth, the by-user path, has since been changed in the application itself. Each
+"Frozen" does not mean identical. Seven behaviours differ from the application as
+the audit found it — six of them still differ from what runs today, and the
+seventh, the by-user path, has since been changed in the application itself. Each
 is marked on the operation or schema it affects so it cannot be mistaken for a
 transcription.
 
@@ -341,10 +341,11 @@ transcription.
 | Role grants come from the token, not a per-request read                                                         | `x-authority-freshness`                                                     | security | Not today; after the split, up to 2 h of revocation latency                                               |
 | A stale `profile_id` claim yields 404 where today it is 403, on the eight profile operations that look up first | `x-stale-profile-claim`                                                     | security | Only after deleting your own profile — a different message, no broken screen                              |
 | A stale `profile_id` claim yields 204 where today it is 403, on the two that delete without looking up          | `DELETE /api/profiles/{profileId}`, `DELETE /api/profiles/{profileId}/icon` | security | Only after deleting your own profile — a silent success instead of a refusal                              |
+| A listed profile's `icon` carries metadata only; the image is absent                                            | `GET /api/profiles`                                                         | defect   | No — the one screen that showed it from the listing now reads the profile                                 |
 | The by-user lookups move to `/api/profiles/by-user/{userId}`                                                    | `GET`, `PUT`, `DELETE` `/api/profiles/by-user/{userId}`                     | defect   | Yes — the old path is gone; its one client moves with it, and the two images have to be promoted together |
 
 The last row is a fix rather than a choice about the rewrite, and the only one of
-the six the application has already made — see below. The three security rows
+the seven the application has already made — see below. The three security rows
 follow from the split itself rather than from a choice made here:
 `profile-service` will not own `auth.users` or `auth.users_roles`, so it cannot
 keep re-reading them. They are listed because a reviewer comparing the Go service
@@ -421,7 +422,7 @@ exception the advice is written for never leaves the provider,
 `ExceptionTranslationFilter` commences the entry point for both.
 `GlobalExceptionHandler.handle(UsernameNotFoundException)` is dead code.
 
-This is not one of the six changes in the table above: nothing about the
+This is not one of the seven changes in the table above: nothing about the
 application's behaviour differs from the document now, and the Go service always
 answered both paths through the same writer. It is recorded because a reader
 comparing revisions would otherwise read the fix as a regression, and because
@@ -512,7 +513,7 @@ driving the DTO's own annotation: `a..b@example.com`, a 65-character local part,
 `a@-example.com`, `a@example-.com`, `a@b..c.com` and a 64-character domain label
 are refused; `a-@b.co`, `-a@b.co`, `a@_b.co` and `a@ex--ample.com` are accepted.
 
-This is not one of the six changes in the table above — it is what the
+This is not one of the seven changes in the table above — it is what the
 application has always done. It is recorded because OpenAPI has no way to state
 the rest of the constraint, and a service built from the `pattern` alone accepts
 addresses the JVM answers 400 for, on all four operations that take this body.
