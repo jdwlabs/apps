@@ -37,7 +37,8 @@ export type AddressRequest = {
 export type Icon = {
   id: number;
   profileId: number;
-  icon: string;
+  // Absent from a profile listing, which carries the icon's metadata alone.
+  icon?: string;
   createdByUserId: number;
   createdTime: string;
   modifiedByUserId: number;
