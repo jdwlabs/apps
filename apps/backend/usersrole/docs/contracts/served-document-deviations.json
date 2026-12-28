@@ -109,7 +109,8 @@
       "errorStatuses": ["400", "401", "403", "404"]
     },
     "GET /api/profiles": {
-      "errorStatuses": ["400", "401", "403"]
+      "errorStatuses": ["400", "401", "403"],
+      "reason": "Intended behaviour change, not a transcription. profile-service returns each listed icon's metadata without ProfileIcon.icon, where usersrole embeds the bytes. No property is added to or removed from a schema, so the drift check cannot see it. Recorded as x-behaviour-change on the operation."
     },
     "POST /api/profiles": {
       "errorStatuses": ["400", "401", "403", "404", "409"],

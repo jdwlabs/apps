@@ -81,6 +81,10 @@ Fifteen operations under `/api/profiles`, exactly the set the frozen contract
 describes; `contract_test.go` fails if the two sets differ or if an operation is
 served under a rule the contract does not name.
 
+One response differs from the JVM's in its body: `GET /api/profiles` returns
+each icon's metadata without the image, and never reads it from the database. The
+single-profile operations still carry it.
+
 Outside that surface, and outside authentication as `SecurityConfig`'s
 `permitAll` matchers put them:
 

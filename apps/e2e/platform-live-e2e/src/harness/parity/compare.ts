@@ -10,6 +10,8 @@ export interface StepResult {
 }
 
 // Differences the cutover accepted, by step and the (JVM, Go) status pair.
+// One accepted body difference never reaches a row: Go's profile listing omits
+// the icon bytes, and the listing step runs after the icon has been deleted.
 export const ACCEPTED: Readonly<
   Record<string, readonly (readonly [number, number])[]>
 > = {

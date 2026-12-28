@@ -64,6 +64,11 @@ const addressColumns = `address_id, profile_id, address_line_1, address_line_2, 
 const iconColumns = `icon_id, profile_id, icon, created_by_user_id, created_time,
 	modified_by_user_id, modified_time`
 
+// A listing selects a NULL in place of the bytes: a page of full-size icons
+// would otherwise cost more memory than the service is given.
+const iconMetadataColumns = `icon_id, profile_id, NULL::bytea, created_by_user_id, created_time,
+	modified_by_user_id, modified_time`
+
 func (s *PostgresStore) ListProfiles(ctx context.Context, limit, offset int) ([]Profile, error) {
 	// ORDER BY makes LIMIT/OFFSET deterministic across pages; Postgres gives no
 	// ordering guarantee otherwise.
@@ -76,7 +81,7 @@ func (s *PostgresStore) ListProfiles(ctx context.Context, limit, offset int) ([]
 	if err != nil {
 		return nil, err
 	}
-	if err := attachSubresources(ctx, s.pool, profiles); err != nil {
+	if err := attachSubresources(ctx, s.pool, profiles, iconMetadataColumns); err != nil {
 		return nil, err
 	}
 	return profiles, nil
@@ -431,7 +436,7 @@ func loadOne(ctx context.Context, q querier, query string, argument int64) (Prof
 	if len(profiles) == 0 {
 		return Profile{}, ErrProfileNotFound
 	}
-	if err := attachSubresources(ctx, q, profiles); err != nil {
+	if err := attachSubresources(ctx, q, profiles, iconColumns); err != nil {
 		return Profile{}, err
 	}
 	return profiles[0], nil
@@ -461,9 +466,10 @@ func scanProfiles(rows pgx.Rows) ([]Profile, error) {
 }
 
 // attachSubresources fills in the addresses and icon of every profile in one
-// query each, whatever the page size. ProfileRepositoryImpl issues two queries
+// query each, whatever the page size; iconSelect decides whether the icon's
+// bytes are among what is read. ProfileRepositoryImpl issues two queries
 // per row instead, so a hundred-row page costs it two hundred round trips.
-func attachSubresources(ctx context.Context, q querier, profiles []Profile) error {
+func attachSubresources(ctx context.Context, q querier, profiles []Profile, iconSelect string) error {
 	if len(profiles) == 0 {
 		return nil
 	}
@@ -495,7 +501,7 @@ func attachSubresources(ctx context.Context, q querier, profiles []Profile) erro
 		return fmt.Errorf("read addresses: %w", err)
 	}
 
-	icons, err := q.Query(ctx, `SELECT `+iconColumns+` FROM auth.profile_icons WHERE profile_id = ANY($1)`, ids)
+	icons, err := q.Query(ctx, `SELECT `+iconSelect+` FROM auth.profile_icons WHERE profile_id = ANY($1)`, ids)
 	if err != nil {
 		return fmt.Errorf("read icons: %w", err)
 	}

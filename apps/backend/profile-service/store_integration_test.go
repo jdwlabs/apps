@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -614,7 +617,7 @@ func TestListingProfilesIsPagedAndOrderedById(t *testing.T) {
 	}
 }
 
-func TestAListedProfileCarriesItsAddressesAndIcon(t *testing.T) {
+func TestAListedProfileCarriesItsAddressesAndIconWithoutTheBytes(t *testing.T) {
 	// ProfileRepositoryImpl.findAll issues two more queries per row. The set-based
 	// read here has to produce the same aggregate without that fan-out.
 	store, pool := newTestStore(t)
@@ -646,8 +649,125 @@ func TestAListedProfileCarriesItsAddressesAndIcon(t *testing.T) {
 	if len(listed.Addresses) != 1 {
 		t.Errorf("addresses = %v, want one", listed.Addresses)
 	}
-	if listed.Icon == nil || string(listed.Icon.Icon) != "icon" {
-		t.Errorf("icon = %v, want the stored bytes", listed.Icon)
+	if listed.Icon == nil || listed.Icon.ProfileID != profile.ID || listed.Icon.Icon != nil {
+		t.Errorf("icon = %v, want the metadata alone", listed.Icon)
+	}
+	body, err := json.Marshal(listed)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var wire struct {
+		Icon map[string]any `json:"icon"`
+	}
+	if err := json.Unmarshal(body, &wire); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if _, present := wire.Icon["icon"]; present || wire.Icon["profileId"] == nil {
+		t.Errorf("listed icon = %v, want metadata and no bytes", wire.Icon)
+	}
+
+	for name, read := range map[string]func() (Profile, error){
+		"by id":      func() (Profile, error) { return store.ProfileByID(ctx, profile.ID) },
+		"by user id": func() (Profile, error) { return store.ProfileByUserID(ctx, userID) },
+	} {
+		single, err := read()
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if single.Icon == nil || string(single.Icon.Icon) != "icon" {
+			t.Errorf("icon read %s = %v, want the stored bytes", name, single.Icon)
+		}
+	}
+}
+
+// A role that may not select the icon column makes Postgres itself refuse any
+// listing statement that reads it, whatever the response then does with it.
+func TestListingNeverReadsTheIconColumn(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+	userID := seedUser(t, pool, "list-privilege@jdw.com")
+	profile := createProfileFor(t, store, userID)
+	if _, err := store.AddIcon(ctx, profile.ID, []byte("icon"), userID); err != nil {
+		t.Fatalf("AddIcon: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		CREATE ROLE no_icon_bytes;
+		GRANT USAGE ON SCHEMA auth TO no_icon_bytes;
+		GRANT SELECT ON auth.profiles, auth.addresses TO no_icon_bytes;
+		GRANT SELECT (icon_id, profile_id, created_by_user_id, created_time, modified_by_user_id, modified_time)
+			ON auth.profile_icons TO no_icon_bytes`); err != nil {
+		t.Fatalf("create the restricted role: %v", err)
+	}
+	config := pool.Config()
+	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `SET ROLE no_icon_bytes`)
+		return err
+	}
+	restricted, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("open the restricted pool: %v", err)
+	}
+	defer restricted.Close()
+
+	if _, err := NewPostgresStore(restricted).ListProfiles(ctx, 500, 0); err != nil {
+		t.Errorf("ListProfiles read the icon column: %v", err)
+	}
+	if _, err := NewPostgresStore(restricted).ProfileByID(ctx, profile.ID); err == nil {
+		t.Error("the restricted role read an icon, so this test proves nothing")
+	}
+}
+
+func TestListingAHundredFullSizeIconsAllocatesLittle(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+	const profiles, iconBytes = 100, 2 << 20
+	ids := make([]int64, 0, profiles)
+	t.Cleanup(func() {
+		for _, id := range ids {
+			if err := store.DeleteProfileByID(ctx, id); err != nil {
+				t.Errorf("delete profile %d: %v", id, err)
+			}
+		}
+	})
+	for i := range profiles {
+		userID := seedUser(t, pool, fmt.Sprintf("heavy-%d@jdw.com", i))
+		id := createProfileFor(t, store, userID).ID
+		ids = append(ids, id)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO auth.profile_icons (profile_id, icon, created_by_user_id, created_time,
+				modified_by_user_id, modified_time)
+			VALUES ($1, convert_to(repeat('x', $2), 'UTF8'), $3, now(), $3, now())`,
+			id, iconBytes, userID); err != nil {
+			t.Fatalf("seed icon: %v", err)
+		}
+	}
+	var offset int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM auth.profiles WHERE profile_id < $1`, ids[0]).Scan(&offset); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+
+	// Cumulative allocation bounds the peak from above, so it needs no sampling
+	// and cannot be flattered by a collection running mid-request.
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	page, err := store.ListProfiles(ctx, profiles, offset)
+	if err != nil {
+		t.Fatalf("ListProfiles: %v", err)
+	}
+	body, err := json.Marshal(page)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	runtime.ReadMemStats(&after)
+
+	allocated := after.TotalAlloc - before.TotalAlloc
+	t.Logf("listed %d profiles: %d bytes allocated, %d byte body", len(page), allocated, len(body))
+	if len(page) != profiles || page[0].Icon == nil || page[profiles-1].Icon == nil {
+		t.Fatalf("page holds %d profiles, want %d with icons", len(page), profiles)
+	}
+	if allocated > 16<<20 {
+		t.Errorf("allocated %d bytes, want under 16 MiB", allocated)
 	}
 }
 
