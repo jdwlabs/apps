@@ -131,8 +131,6 @@ export const commonShared = [
   '@jdw/frontend-shared-util',
   '@material/material-color-utilities',
   'ag-grid-community',
-  'jwt-decode',
-  'ngx-cookie-service',
   'rxjs',
   'rxjs/operators',
   'tslib',

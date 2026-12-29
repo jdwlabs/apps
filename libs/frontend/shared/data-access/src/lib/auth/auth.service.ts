@@ -11,10 +11,10 @@ import {
   SUCCESS_SIGN_OUT_MESSAGE,
 } from '@jdw/frontend-shared-util';
 import { BehaviorSubject, catchError, EMPTY, Observable, tap } from 'rxjs';
-import { CookieService } from 'ngx-cookie-service';
-import { jwtDecode } from 'jwt-decode';
 import { ENVIRONMENT, Environment } from '@jdw/frontend-shared-util';
 import { SnackbarService } from '../snackbar/snackbar.service';
+import { decodeTokenPayload } from './decode-token-payload';
+import { TokenCookieService } from './token-cookie.service';
 
 @Injectable({
   providedIn: 'root',
@@ -22,7 +22,7 @@ import { SnackbarService } from '../snackbar/snackbar.service';
 export class AuthService {
   private http: HttpClient = inject(HttpClient);
   private snackbarService = inject(SnackbarService);
-  private cookieService = inject(CookieService);
+  private tokenCookie = inject(TokenCookieService);
   private environment: Environment = inject(ENVIRONMENT);
   private tokenSubject = new BehaviorSubject<string | null>(
     this.getToken() || null,
@@ -30,7 +30,7 @@ export class AuthService {
   token$ = this.tokenSubject.asObservable();
 
   getToken() {
-    return this.cookieService.get('jwtToken');
+    return this.tokenCookie.get();
   }
 
   signIn(user: LoginUserRequest) {
@@ -121,7 +121,7 @@ export class AuthService {
       return null;
     }
     try {
-      return jwtDecode<DecodedToken>(jwt);
+      return decodeTokenPayload<DecodedToken>(jwt);
     } catch {
       // A truncated or hand-edited cookie is reachable by any user, and the
       // header subscribes to this on every navigation.
@@ -142,18 +142,12 @@ export class AuthService {
   }
 
   private setToken(token: string): void {
-    this.cookieService.set('jwtToken', token, {
-      secure: true,
-      path: '/',
-    });
+    this.tokenCookie.set(token);
     this.tokenSubject.next(token);
   }
 
   private clearToken(): void {
-    // Both forms: the cookie predates the explicit path option, so older
-    // sessions carry a pathless copy that survives a scoped delete.
-    this.cookieService.delete('jwtToken');
-    this.cookieService.delete('jwtToken', '/');
+    this.tokenCookie.clear();
     this.tokenSubject.next(null);
   }
 }

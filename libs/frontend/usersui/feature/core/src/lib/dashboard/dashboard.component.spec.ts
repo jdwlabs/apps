@@ -1,26 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DashboardComponent } from './dashboard.component';
-import { CookieService } from 'ngx-cookie-service';
 import { ActivatedRoute } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from '@jdw/frontend-shared-data-access';
 import { ENVIRONMENT } from '@jdw/frontend-shared-util';
 
-class MockCookieService {
-  get(key: string): string {
-    if (key === 'jwtToken') {
-      return 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiMTIzNDU2Iiwicm9sZXMiOlsiYWRtaW4iXX0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
-    }
-    return '';
-  }
-  set() {
-    return;
-  }
-  delete() {
-    return;
-  }
-}
+const TOKEN =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiMTIzNDU2Iiwicm9sZXMiOlsiYWRtaW4iXX0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
 
 const environmentMock = {
   ENVIRONMENT: 'test',
@@ -32,13 +19,20 @@ describe('DashboardComponent', () => {
   let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
 
+  beforeEach(() => {
+    document.cookie = `jwtToken=${TOKEN};path=/`;
+  });
+
+  afterEach(() => {
+    document.cookie = 'jwtToken=;path=/;max-age=0';
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: CookieService, useClass: MockCookieService },
         { provide: ENVIRONMENT, useValue: environmentMock },
         {
           provide: ActivatedRoute,
