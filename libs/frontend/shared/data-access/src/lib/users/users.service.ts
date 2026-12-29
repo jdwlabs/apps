@@ -8,6 +8,7 @@ import {
   ENVIRONMENT,
   Environment,
   getErrorMessage,
+  getTooManySignInAttemptsMessage,
 } from '@jdw/frontend-shared-util';
 import {
   catchError,
@@ -244,6 +245,9 @@ export class UsersService {
   }
 
   private handleEditError(error: HttpErrorResponse) {
+    if (error.status === 429) {
+      return this.showError(getTooManySignInAttemptsMessage(error));
+    }
     const rejection: unknown =
       error.status === 400 ? error.error?.currentPassword : undefined;
     if (typeof rejection !== 'string') {

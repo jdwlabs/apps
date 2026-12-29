@@ -283,6 +283,23 @@ describe('AuthService', () => {
       );
     });
 
+    it.each([
+      [{ retryAfterSeconds: 30 }, '1 minute'],
+      [{ retryAfterSeconds: 60 }, '1 minute'],
+      [{ retryAfterSeconds: 61 }, '2 minutes'],
+      [{ retryAfterSeconds: 300 }, '5 minutes'],
+      [{ retryAfterSeconds: 'soon' }, 'a few minutes'],
+      [null, 'a few minutes'],
+    ])('should say how long to wait on a 429 with body %j', (error, wait) => {
+      service.handleSignInError(new HttpErrorResponse({ status: 429, error }));
+
+      expect(mockSnackbarService.error).toHaveBeenCalledWith(
+        `Too many sign-in attempts. Try again in ${wait}.`,
+        { variant: 'filled', autoClose: false },
+        true,
+      );
+    });
+
     it('should return a generic error message for other statuses', () => {
       const mockError = new HttpErrorResponse({ status: 500 });
 

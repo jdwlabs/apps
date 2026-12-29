@@ -459,6 +459,30 @@ describe('UsersService', () => {
       );
     });
 
+    it('says how long to wait when password checks are refused', () => {
+      const outcome = record(
+        service.editUser(1, {
+          emailAddress: 'user1@jdwkube.com',
+          password: 'P@ssw0rd',
+          currentPassword: 'wrong',
+        }),
+      );
+
+      httpTesting
+        .expectOne(`${environmentMock.AUTH_BASE_URL}/api/users/1`)
+        .flush(
+          { retryAfterSeconds: 120 },
+          { status: 429, statusText: 'Too Many Requests' },
+        );
+
+      expect(outcome.values).toEqual([]);
+      expect(mockSnackbarService.error).toHaveBeenLastCalledWith(
+        'Too many sign-in attempts. Try again in 2 minutes.',
+        { variant: 'filled', autoClose: false },
+        true,
+      );
+    });
+
     it('keeps the general message for any other bad request', () => {
       record(
         service.editUser(1, {
