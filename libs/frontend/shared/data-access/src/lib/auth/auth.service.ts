@@ -4,6 +4,7 @@ import {
   CreateUserRequest,
   DecodedToken,
   getErrorMessage,
+  getTooManySignInAttemptsMessage,
   INVALID_SIGN_IN_MESSAGE,
   LoginUserRequest,
   SIGN_UP_SUCCESS_MESSAGE,
@@ -76,6 +77,8 @@ export class AuthService {
     let errorMessage = getErrorMessage(error);
     if (error.status === 400 || error.status === 401) {
       errorMessage = INVALID_SIGN_IN_MESSAGE;
+    } else if (error.status === 429) {
+      errorMessage = getTooManySignInAttemptsMessage(error);
     }
     this.snackbarService.error(
       errorMessage,

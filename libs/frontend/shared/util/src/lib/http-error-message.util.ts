@@ -18,3 +18,18 @@ export function getErrorMessage(error: HttpErrorResponse): string {
       return `An error occurred. Please contact support if the issue persists.`;
   }
 }
+
+export function getTooManySignInAttemptsMessage(
+  error: HttpErrorResponse,
+): string {
+  const seconds: unknown = error.error?.retryAfterSeconds;
+  const minutes =
+    typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+      ? Math.ceil(seconds / 60)
+      : null;
+  const wait =
+    minutes === null
+      ? 'a few minutes'
+      : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  return `Too many sign-in attempts. Try again in ${wait}.`;
+}
