@@ -393,18 +393,12 @@ importers:
       jsonc-eslint-parser:
         specifier: ^3.0.0
         version: 3.3.2
-      jwt-decode:
-        specifier: ^4.0.0
-        version: 4.0.0
       lint-staged:
         specifier: ^17.0.5
         version: 17.7.1
       ng-packagr:
         specifier: 22.3.0
         version: 22.3.0(@angular/compiler-cli@22.3.4(@angular/compiler@22.3.4)(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@10.2.2)(tslib@2.9.1)(typescript@6.0.3)
-      ngx-cookie-service:
-        specifier: ^22.0.0
-        version: 22.2.3(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))
       nx:
         specifier: 24.2.1
         version: 24.2.1(@swc-node/register@1.12.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(@swc/types@0.1.28)(supports-color@10.2.2)(typescript@6.0.3))(@swc/core@1.16.32(@swc/helpers@0.5.24))(typescript@6.0.3)
@@ -5921,10 +5915,6 @@ packages:
   jsonfile@6.2.1:
     resolution: {integrity: sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==}
 
-  jwt-decode@4.0.0:
-    resolution: {integrity: sha512-+KJGIyHgkGuIq3IEBNftfhW/LfWhXUIY6OmyVWjliu5KH1y0fw7VQ8YndE2O4qZdMSd9SqbnC8GOcZEy0Om7sA==}
-    engines: {node: '>=18'}
-
   karma-source-map-support@1.4.0:
     resolution: {integrity: sha512-RsBECncGO17KAoJCYXjv+ckIz+Ii9NCi+9enk+rq6XC81ezYkb4/RHE6CTXdA7IOJqoF3wcaLfVG0CPmE5ca6A==}
 
@@ -6374,12 +6364,6 @@ packages:
     peerDependenciesMeta:
       tailwindcss:
         optional: true
-
-  ngx-cookie-service@22.2.3:
-    resolution: {integrity: sha512-ItrmKvtAzaxqtJWasUrcxg8XIceBWU/pTWmrQaszGgaRbvputYqmnkqAdPqiEUvpQF1qDcmyhPFdtXa/S0StnA==}
-    peerDependencies:
-      '@angular/common': ^22.0.0
-      '@angular/core': ^22.0.0
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
@@ -13930,8 +13914,6 @@ snapshots:
     optionalDependencies:
       graceful-fs: 4.2.12
 
-  jwt-decode@4.0.0: {}
-
   karma-source-map-support@1.4.0:
     dependencies:
       source-map-support: 0.5.21
@@ -14370,11 +14352,6 @@ snapshots:
       - supports-color
       - tsrs
       - vue-tsc
-
-  ngx-cookie-service@22.2.3(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4)):
-    dependencies:
-      '@angular/common': 22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2)
-      '@angular/core': 22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)(zone.js@0.16.4)
 
   node-abort-controller@3.1.1: {}
 

@@ -11,9 +11,9 @@ import {
   ENVIRONMENT,
   LoginUserRequest,
 } from '@jdw/frontend-shared-util';
-import { CookieService } from 'ngx-cookie-service';
 import { firstValueFrom } from 'rxjs';
 import { SnackbarService } from '../snackbar/snackbar.service';
+import { TokenCookieService } from './token-cookie.service';
 
 const mockSnackbarService = {
   success: vi.fn(),
@@ -23,7 +23,7 @@ const mockSnackbarService = {
 const mockCookieService = {
   get: vi.fn(),
   set: vi.fn(),
-  delete: vi.fn(),
+  clear: vi.fn(),
 };
 
 // Built rather than pasted: a literal JWT is a high-entropy string that reads
@@ -57,7 +57,7 @@ describe('AuthService', () => {
           useValue: mockSnackbarService,
         },
         {
-          provide: CookieService,
+          provide: TokenCookieService,
           useValue: mockCookieService,
         },
       ],
@@ -79,7 +79,7 @@ describe('AuthService', () => {
       mockCookieService.get.mockReturnValue('mockJwtToken');
       const token = service.getToken();
       expect(token).toBe('mockJwtToken');
-      expect(mockCookieService.get).toHaveBeenCalledWith('jwtToken');
+      expect(mockCookieService.get).toHaveBeenCalled();
     });
   });
 
@@ -99,14 +99,7 @@ describe('AuthService', () => {
       expect(req.request.method).toBe('POST');
       req.flush(mockResponse);
 
-      expect(mockCookieService.set).toHaveBeenCalledWith(
-        'jwtToken',
-        'mockJwtToken',
-        {
-          secure: true,
-          path: '/',
-        },
-      );
+      expect(mockCookieService.set).toHaveBeenCalledWith('mockJwtToken');
       expect(mockSnackbarService.success).toHaveBeenCalledWith(
         'Sign in successful',
         { variant: 'filled', autoClose: true },
@@ -196,7 +189,7 @@ describe('AuthService', () => {
           provideHttpClientTesting(),
           { provide: ENVIRONMENT, useValue: environmentMock },
           { provide: SnackbarService, useValue: mockSnackbarService },
-          { provide: CookieService, useValue: mockCookieService },
+          { provide: TokenCookieService, useValue: mockCookieService },
         ],
       });
       httpTesting = TestBed.inject(HttpTestingController);
@@ -204,7 +197,7 @@ describe('AuthService', () => {
     };
 
     beforeEach(() => {
-      mockCookieService.delete.mockClear();
+      mockCookieService.clear.mockClear();
       mockSnackbarService.success.mockClear();
     });
 
@@ -251,13 +244,12 @@ describe('AuthService', () => {
       await expect(firstValueFrom(service.token$)).resolves.toBeNull();
     });
 
-    it('deletes both cookie forms and emits null on sign out', async () => {
+    it('clears the cookie and emits null on sign out', async () => {
       const service = buildWith(VALID_TOKEN);
 
       service.signOut(false);
 
-      expect(mockCookieService.delete).toHaveBeenCalledWith('jwtToken');
-      expect(mockCookieService.delete).toHaveBeenCalledWith('jwtToken', '/');
+      expect(mockCookieService.clear).toHaveBeenCalled();
       await expect(firstValueFrom(service.token$)).resolves.toBeNull();
     });
 
