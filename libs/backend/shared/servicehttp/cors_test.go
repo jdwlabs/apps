@@ -207,6 +207,214 @@ func TestTheOriginPatternSyntaxMatchesWhatSpringMatches(t *testing.T) {
 	}
 }
 
+func TestAllowsOriginChecksEveryConfiguredPattern(t *testing.T) {
+	cases := []struct {
+		name     string
+		patterns []string
+		origin   string
+		want     bool
+	}{
+		{
+			name:     "the first pattern matches",
+			patterns: []string{"http://localhost:[*]", "https://app.example.com"},
+			origin:   "http://localhost:4200",
+			want:     true,
+		},
+		{
+			name:     "a later pattern matches",
+			patterns: []string{"http://localhost:[*]", "https://app.example.com"},
+			origin:   "https://app.example.com",
+			want:     true,
+		},
+		{
+			name:     "no configured pattern matches",
+			patterns: []string{"http://localhost:[*]", "https://*:[*]"},
+			origin:   "file://local",
+			want:     false,
+		},
+		{
+			name:     "no patterns configured refuses every origin",
+			patterns: nil,
+			origin:   "http://localhost:4200",
+			want:     false,
+		},
+		{
+			name:     "an empty origin is refused when no pattern matches it",
+			patterns: []string{"http://*:[*]"},
+			origin:   "",
+			want:     false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := CORS{AllowedOriginPatterns: tc.patterns}
+
+			if got := config.allowsOrigin(tc.origin); got != tc.want {
+				t.Errorf("allowsOrigin(%q) = %v, want %v", tc.origin, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAllowsMethodComparesNamesCaseInsensitively(t *testing.T) {
+	cases := []struct {
+		name    string
+		allowed []string
+		method  string
+		want    bool
+	}{
+		{
+			name:    "an exact upper-case match",
+			allowed: []string{"GET", "POST"},
+			method:  "GET",
+			want:    true,
+		},
+		{
+			name:    "a lower-case request matches an upper-case entry",
+			allowed: []string{"GET", "POST"},
+			method:  "get",
+			want:    true,
+		},
+		{
+			name:    "an upper-case request matches a mixed-case entry",
+			allowed: []string{"Get", "Post"},
+			method:  "GET",
+			want:    true,
+		},
+		{
+			name:    "a later entry matches",
+			allowed: []string{"GET", "PATCH"},
+			method:  "patch",
+			want:    true,
+		},
+		{
+			name:    "a method outside the allowed list",
+			allowed: []string{"GET", "POST"},
+			method:  "TRACE",
+			want:    false,
+		},
+		{
+			name:    "no allowed methods refuses the request method",
+			allowed: nil,
+			method:  "GET",
+			want:    false,
+		},
+		{
+			name:    "an empty method is not allowed by a configured list",
+			allowed: []string{"GET", "POST"},
+			method:  "",
+			want:    false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := CORS{AllowedMethods: tc.allowed}
+
+			if got := config.allowsMethod(tc.method); got != tc.want {
+				t.Errorf("allowsMethod(%q) = %v, want %v", tc.method, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAllowedRequestHeadersEchoesPermittedNamesAndRefusesOthers(t *testing.T) {
+	allowed := []string{"Authorization", "Content-Type"}
+	cases := []struct {
+		name      string
+		allowed   []string
+		requested string
+		want      string
+		wantOK    bool
+	}{
+		{
+			name:      "no requested headers is allowed with nothing to echo",
+			allowed:   allowed,
+			requested: "",
+			want:      "",
+			wantOK:    true,
+		},
+		{
+			name:      "a whitespace-only request is treated as none",
+			allowed:   allowed,
+			requested: "   ",
+			want:      "",
+			wantOK:    true,
+		},
+		{
+			name:      "empty entries between commas are skipped",
+			allowed:   allowed,
+			requested: " , ",
+			want:      "",
+			wantOK:    true,
+		},
+		{
+			name:      "one permitted header is echoed as requested",
+			allowed:   allowed,
+			requested: "Authorization",
+			want:      "Authorization",
+			wantOK:    true,
+		},
+		{
+			name:      "a browser's lower-case names match and are echoed",
+			allowed:   allowed,
+			requested: "authorization,content-type",
+			want:      "authorization, content-type",
+			wantOK:    true,
+		},
+		{
+			name:      "mixed-case names match and are echoed",
+			allowed:   allowed,
+			requested: "AUTHORIZATION, Content-Type",
+			want:      "AUTHORIZATION, Content-Type",
+			wantOK:    true,
+		},
+		{
+			name:      "a lower-case allowed entry matches a differently-cased request",
+			allowed:   []string{"authorization", "content-type"},
+			requested: "Authorization, Content-Type",
+			want:      "Authorization, Content-Type",
+			wantOK:    true,
+		},
+		{
+			name:      "blank entries around a permitted header are dropped",
+			allowed:   allowed,
+			requested: " , Authorization , ",
+			want:      "Authorization",
+			wantOK:    true,
+		},
+		{
+			name:      "one unpermitted header refuses the whole preflight",
+			allowed:   allowed,
+			requested: "Authorization, X-Smuggled",
+			want:      "",
+			wantOK:    false,
+		},
+		{
+			name:      "no allowed headers refuses a requested header",
+			allowed:   nil,
+			requested: "Authorization",
+			want:      "",
+			wantOK:    false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := CORS{AllowedHeaders: tc.allowed}
+
+			got, ok := config.allowedRequestHeaders(tc.requested)
+			if ok != tc.wantOK {
+				t.Errorf("allowedRequestHeaders(%q) ok = %v, want %v", tc.requested, ok, tc.wantOK)
+			}
+			if got != tc.want {
+				t.Errorf("allowedRequestHeaders(%q) = %q, want %q", tc.requested, got, tc.want)
+			}
+		})
+	}
+}
+
 func contains(values []string, want string) bool {
 	for _, value := range values {
 		for _, entry := range strings.Split(value, ",") {

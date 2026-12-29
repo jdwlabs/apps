@@ -320,6 +320,190 @@ func TestRouterExposesTheMatchedPatternForMetrics(t *testing.T) {
 	}
 }
 
+func TestMethodsForListTheDistinctSortedMethodsMatchingAPath(t *testing.T) {
+	router, err := NewRouter([]Route{
+		{Method: http.MethodGet, Pattern: "/api/items", Handler: http.NotFoundHandler()},
+		{Method: http.MethodPost, Pattern: "/api/items", Handler: http.NotFoundHandler()},
+		{Method: http.MethodGet, Pattern: "/api/items/{id}", Handler: http.NotFoundHandler()},
+		{Method: http.MethodPut, Pattern: "/api/items/{id}", Handler: http.NotFoundHandler()},
+		{Method: http.MethodGet, Pattern: "/api/items/special", Handler: http.NotFoundHandler()},
+		{Method: http.MethodDelete, Pattern: "/api/items/special", Handler: http.NotFoundHandler()},
+	})
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		path string
+		want []string
+	}{
+		{
+			name: "the methods of the path's literal route",
+			path: "/api/items",
+			want: []string{"GET", "POST"},
+		},
+		{
+			name: "the methods of the capture route",
+			path: "/api/items/42",
+			want: []string{"GET", "PUT"},
+		},
+		{
+			name: "a shared method across a literal and a capture route is listed once",
+			path: "/api/items/special",
+			want: []string{"DELETE", "GET", "PUT"},
+		},
+		{
+			name: "an unmapped path has no methods",
+			path: "/api/nothing",
+			want: []string{},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := router.methodsFor(tc.path); !slices.Equal(got, tc.want) {
+				t.Errorf("methodsFor(%q) = %v, want %v", tc.path, got, tc.want)
+			}
+		})
+	}
+}
+
+func mustCompileRoute(t *testing.T, pattern string) compiledRoute {
+	t.Helper()
+	route, err := compile(Route{Method: http.MethodGet, Pattern: pattern, Handler: http.NotFoundHandler()})
+	if err != nil {
+		t.Fatalf("compile(%q): %v", pattern, err)
+	}
+	return route
+}
+
+func TestMoreSpecificPrefersFewerCapturesThenALongerPattern(t *testing.T) {
+	cases := []struct {
+		name      string
+		candidate string
+		incumbent string
+		want      bool
+	}{
+		{
+			name:      "a literal segment beats a capture",
+			candidate: "/api/items/special",
+			incumbent: "/api/items/{id}",
+			want:      true,
+		},
+		{
+			name:      "a capture does not beat a literal segment",
+			candidate: "/api/items/{id}",
+			incumbent: "/api/items/special",
+			want:      false,
+		},
+		{
+			name:      "fewer captures wins even when the pattern is shorter",
+			candidate: "/api/{a}/{b}",
+			incumbent: "/api/{a}/{b}/{c}",
+			want:      true,
+		},
+		{
+			name:      "more captures loses even when the pattern is longer",
+			candidate: "/api/{a}/{b}/{c}",
+			incumbent: "/api/{a}/{b}",
+			want:      false,
+		},
+		{
+			name:      "a longer pattern wins when captures tie",
+			candidate: "/api/items/special",
+			incumbent: "/api/items",
+			want:      true,
+		},
+		{
+			name:      "a shorter pattern loses when captures tie",
+			candidate: "/api/items",
+			incumbent: "/api/items/special",
+			want:      false,
+		},
+		{
+			name:      "equal specificity is not more specific",
+			candidate: "/api/{id}",
+			incumbent: "/api/{name}",
+			want:      false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := mustCompileRoute(t, tc.candidate)
+			incumbent := mustCompileRoute(t, tc.incumbent)
+
+			if got := moreSpecific(candidate, incumbent); got != tc.want {
+				t.Errorf("moreSpecific(%q, %q) = %v, want %v", tc.candidate, tc.incumbent, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCanCollideReportsWhetherOnePathCouldMatchBothPatterns(t *testing.T) {
+	cases := []struct {
+		name  string
+		left  string
+		right string
+		want  bool
+	}{
+		{
+			name:  "identical literals collide",
+			left:  "/api/resources",
+			right: "/api/resources",
+			want:  true,
+		},
+		{
+			name:  "different literals at the same position cannot collide",
+			left:  "/api/resources",
+			right: "/api/users",
+			want:  false,
+		},
+		{
+			name:  "a capture collides with a literal in its position",
+			left:  "/api/resources/{id}",
+			right: "/api/resources/42",
+			want:  true,
+		},
+		{
+			name:  "two captures collide",
+			left:  "/api/resources/{id}",
+			right: "/api/resources/{name}",
+			want:  true,
+		},
+		{
+			name:  "different segment counts cannot collide",
+			left:  "/api/resources",
+			right: "/api/resources/{id}",
+			want:  false,
+		},
+		{
+			name:  "a capture in the middle still lets the patterns collide",
+			left:  "/api/users/me/roles",
+			right: "/api/users/{id}/roles",
+			want:  true,
+		},
+		{
+			name:  "different literals after a shared capture cannot collide",
+			left:  "/api/{id}/roles",
+			right: "/api/{id}/permissions",
+			want:  false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			left := mustCompileRoute(t, tc.left)
+			right := mustCompileRoute(t, tc.right)
+
+			if got := canCollide(left, right); got != tc.want {
+				t.Errorf("canCollide(%q, %q) = %v, want %v", tc.left, tc.right, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRouterListsTheOperationsItServes(t *testing.T) {
 	// The contract suites compare this against the frozen operation set, so a
 	// route added without a contract entry is caught rather than served.
