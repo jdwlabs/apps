@@ -101,6 +101,7 @@ The datasource, signing key and token lifetime are read from the variables
 | `ID_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists | Preflight `Access-Control-Allow-Methods`                          |
 | `ID_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`  | Preflight `Access-Control-Allow-Headers`                          |
 | `ID_PUBLIC_SIGN_UP_ENABLED`            | unset                            | `true` opens `POST /auth/user`; otherwise it answers 403          |
+| `ID_SIGN_IN_LIMIT_MODE`                | `report`                         | `off`, `report` or `enforce`; quote `"off"` in YAML               |
 | `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                             | Drain window on `SIGTERM`                                         |
 
 Only `https://*.jdwlabs.com` origins are allowed by default. To call the service

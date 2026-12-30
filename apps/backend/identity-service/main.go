@@ -63,11 +63,13 @@ func run() error {
 		CORS:                config.CORS,
 		Version:             config.Version,
 		PublicSignUpEnabled: config.PublicSignUpEnabled,
+		SignInLimit:         config.SignInLimit,
 	})
 	if err != nil {
 		return err
 	}
 
+	slog.Info("password attempt limit", "mode", config.SignInLimit.String())
 	return serve(ctx, config, server.Handler())
 }
 

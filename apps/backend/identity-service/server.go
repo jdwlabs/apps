@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"libs/backend/shared/auth"
 	"libs/backend/shared/auth/authhttp"
@@ -42,6 +43,10 @@ type ServerConfig struct {
 	CORS     servicehttp.CORS
 	// PublicSignUpEnabled opens POST /auth/user.
 	PublicSignUpEnabled bool
+	// SignInLimit is what the password attempt limit does; the zero value reports.
+	SignInLimit limitMode
+	// Clock times that limit. Optional, so a test can move it instead of waiting.
+	Clock func() time.Time
 	// Version is the image version /actuator/info reports. It is a field rather
 	// than a read inside NewServer so a test sets it without touching the
 	// process environment.
@@ -77,9 +82,19 @@ func NewServer(config ServerConfig) (*Server, error) {
 		metrics = servicehttp.NewMetrics()
 	}
 
+	clock := config.Clock
+	if clock == nil {
+		clock = time.Now
+	}
+	passwords := newPasswordLimiter(config.SignInLimit, clock, checksPerSecond, checkBurst)
+	if err := metrics.Register(passwords.refusals); err != nil {
+		return nil, err
+	}
+
 	api := &handlers{
-		store:  config.Store,
-		minter: config.Minter,
+		passwords: passwords,
+		store:     config.Store,
+		minter:    config.Minter,
 		// ProfileIDForUser is deliberately unset: no operation in this contract
 		// authorizes on a profile id, so there is no fallback to resolve and no
 		// reason for this service to read auth.profiles on an authorization path.
