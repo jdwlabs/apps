@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -80,12 +79,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handle(MissingServletRequestPartException ex) {
         log.warn(ex.toString());
         return plainText(HttpStatus.BAD_REQUEST, ex.getMessage());
-    }
-
-    @ExceptionHandler(UsernameNotFoundException.class)
-    public ResponseEntity<String> handle(UsernameNotFoundException ex) {
-        log.warn(ex.toString());
-        return plainText(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
     // The type is set explicitly: a String body otherwise takes its label from the Accept header.

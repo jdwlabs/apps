@@ -407,25 +407,14 @@ empty body, no `Content-Type`, `Access-Denied-Reason: Authentication Required`.
 An earlier revision said the two paths shared a status and nothing else: that a
 wrong password reached the authentication entry point while an unknown address
 raised `UsernameNotFoundException` and was answered `text/plain` by
-`GlobalExceptionHandler`. That reads correctly off the two source files and is
-still wrong about what runs.
+`GlobalExceptionHandler`. A later one called that handler dead code, which was
+wrong. `DaoAuthenticationProvider` rethrows the exception as
+`BadCredentialsException` with the original as its cause, and Spring MVC also
+matches an exception handler against causes. usersrole no longer has that
+handler, so every refused sign-in gets one answer from the entry point, as the Go
+service's always did.
 
-`SecurityConfig.authenticationManager` builds
-`new DaoAuthenticationProvider(jwtUserDetailService)` and never calls
-`setHideUserNotFoundExceptions(false)`.
-`AbstractUserDetailsAuthenticationProvider` initialises that flag to `true` and
-its `authenticate` catches `UsernameNotFoundException` and rethrows it as
-`BadCredentialsException` while the flag is set — read out of
-`spring-security-core-7.1.1.jar`, the version Boot 4.1.1 resolves. So the
-exception the advice is written for never leaves the provider,
-`AuthService.authenticate` only ever propagates `BadCredentialsException`, and
-`ExceptionTranslationFilter` commences the entry point for both.
-`GlobalExceptionHandler.handle(UsernameNotFoundException)` is dead code.
-
-This is not one of the seven changes in the table above: nothing about the
-application's behaviour differs from the document now, and the Go service always
-answered both paths through the same writer. It is recorded because a reader
-comparing revisions would otherwise read the fix as a regression, and because
+This is not one of the seven changes in the table above. It is recorded because
 the one shape is load-bearing — answering an unknown address differently is how
 an anonymous caller enumerates which addresses are registered. Recorded as
 `x-transcription-correction` on the operation.

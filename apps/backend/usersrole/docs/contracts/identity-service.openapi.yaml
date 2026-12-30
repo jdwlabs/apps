@@ -174,28 +174,14 @@ paths:
           `GlobalExceptionHandler.handle(UsernameNotFoundException)` answers
           directly as `text/plain` with the exception message.
         why: |
-          `SecurityConfig.authenticationManager` builds
-          `new DaoAuthenticationProvider(jwtUserDetailService)` and never calls
-          `setHideUserNotFoundExceptions(false)`.
-          `AbstractUserDetailsAuthenticationProvider` initialises that flag to
-          `true`, and its `authenticate` catches `UsernameNotFoundException` and
-          rethrows it as `BadCredentialsException` while the flag is set. The
-          exception the advice is written for therefore never leaves the
-          provider, `AuthService.authenticate` only ever propagates
-          `BadCredentialsException`, and `ExceptionTranslationFilter` commences
-          the entry point for both. The advice method is dead code.
-        evidence: |
-          Read out of `spring-security-core-7.1.1.jar`, the version Spring Boot
-          4.1.1 resolves: the constructor stores `iconst_1` into
-          `hideUserNotFoundExceptions`, and `authenticate` has a handler for
-          `UsernameNotFoundException` that tests the same field and constructs a
-          `BadCredentialsException`.
+          `DaoAuthenticationProvider` rethrows `UsernameNotFoundException` as
+          `BadCredentialsException`, keeping the original as its cause. Spring
+          MVC also matches an exception handler against causes, so the advice
+          for the original answered an unknown address in `text/plain`.
         status: |
-          Not a behaviour change. The Go service already answered both paths
-          through the shared unauthorized writer, and it was right to; this is
-          the document catching up with the application. Recorded rather than
-          quietly edited because a reader comparing an older revision would
-          otherwise read the change as a regression.
+          A behaviour change in usersrole, which now has no such advice: every
+          refused sign-in reaches the authentication entry point and gets one
+          answer. The Go service already answered that way.
       requestBody:
         required: true
         content:

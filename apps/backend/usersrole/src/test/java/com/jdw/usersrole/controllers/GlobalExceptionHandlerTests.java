@@ -13,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -114,16 +113,5 @@ class GlobalExceptionHandlerTests {
         assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
         assertNotNull(response.getBody());
         assertTrue(response.getBody().contains("Servlet request part is not supported"));
-    }
-
-    @Test
-    void handleUsernameNotFoundException_shouldReturnUnauthorized() {
-        UsernameNotFoundException ex = new UsernameNotFoundException("Username not found");
-
-        ResponseEntity<String> response = globalExceptionHandler.handle(ex);
-
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
-        assertEquals(PLAIN_TEXT, response.getHeaders().getContentType());
-        assertEquals("Username not found", response.getBody());
     }
 }

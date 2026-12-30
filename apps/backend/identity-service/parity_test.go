@@ -701,12 +701,9 @@ func TestNoResponseBodyCarriesAPassword(t *testing.T) {
 func ptr[T any](value T) *T { return &value }
 
 func TestBothSignInRefusalsAnswerInTheSameShape(t *testing.T) {
-	// The JVM has no second shape to offer here. SecurityConfig builds its
-	// DaoAuthenticationProvider without setHideUserNotFoundExceptions(false), so
-	// the default true converts UsernameNotFoundException into
-	// BadCredentialsException inside the provider and the entry point commences
-	// for both refusals; the advice written for the other exception never runs.
-	// A response that distinguished them would enumerate registered addresses.
+	// The JVM gives one answer for every refused sign-in, from its
+	// authentication entry point. A response that distinguished the two would
+	// enumerate registered addresses.
 	server := parityServer(t, stubStore{})
 
 	for _, tc := range []struct {
