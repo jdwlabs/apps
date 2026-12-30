@@ -24,7 +24,7 @@
   ],
   "operations": {
     "POST /auth/authenticate": {
-      "errorStatuses": ["400", "401"]
+      "errorStatuses": ["400", "401", "429"]
     },
     "POST /auth/user": {
       "errorStatuses": ["400", "401", "403", "409"],
@@ -49,7 +49,7 @@
       "errorStatuses": ["400", "401", "403", "404"]
     },
     "PUT /api/users/{userId}": {
-      "errorStatuses": ["400", "401", "403", "404", "500"]
+      "errorStatuses": ["400", "401", "403", "404", "429", "500"]
     },
     "DELETE /api/users/{userId}": {
       "errorStatuses": ["400", "401", "403"],

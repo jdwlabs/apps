@@ -362,6 +362,10 @@ export interface components {
         };
         RoleIdList: number[];
         UserIdList: number[];
+        TooManyAttempts: {
+            /** Format: int32 */
+            retryAfterSeconds: number;
+        };
         /** @description Field name to validation message, one entry per rejected field. */
         ValidationErrors: {
             [key: string]: string;
@@ -481,6 +485,26 @@ export interface components {
             };
         };
         /**
+         * @description The password was not checked: too many wrong passwords were given for
+         *     this account, or the replica is already checking as many as it allows.
+         *     Sent only where the service is set to enforce the limit. Known and
+         *     unknown email addresses answer alike. Sign-in counts by email address
+         *     and the current-password check by signed-in user, separately.
+         *
+         *     The wait is in the body because a browser hides `Retry-After` from a
+         *     cross-origin caller.
+         */
+        TooManyAttempts: {
+            headers: {
+                /** @description The same number of seconds as the body. */
+                "Retry-After": number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TooManyAttempts"];
+            };
+        };
+        /**
          * @description `ResourceExistsException`. The body is the exception message as
          *     `text/plain`, e.g. `User already exists with email address a@b.c`.
          */
@@ -550,6 +574,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyAttempts"];
         };
     };
     registerUser: {
@@ -726,6 +751,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyAttempts"];
             /**
              * @description The new email address is already taken. A unique-constraint violation
              *     with no handler mapping it. Frozen because clients key their messages

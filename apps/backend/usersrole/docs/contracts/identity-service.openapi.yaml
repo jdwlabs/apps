@@ -199,6 +199,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
 
   /auth/user:
     post:
@@ -363,6 +365,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
         '500':
           description: |
             The new email address is already taken. A unique-constraint violation
@@ -1032,6 +1036,27 @@ components:
         text/plain:
           schema:
             type: string
+    TooManyAttempts:
+      description: |
+        The password was not checked: too many wrong passwords were given for
+        this account, or the replica is already checking as many as it allows.
+        Sent only where the service is set to enforce the limit. Known and
+        unknown email addresses answer alike. Sign-in counts by email address
+        and the current-password check by signed-in user, separately.
+
+        The wait is in the body because a browser hides `Retry-After` from a
+        cross-origin caller.
+      headers:
+        Retry-After:
+          description: The same number of seconds as the body.
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TooManyAttempts'
     Conflict:
       description: |
         `ResourceExistsException`. The body is the exception message as
@@ -1278,6 +1303,15 @@ components:
       items:
         type: integer
         format: int64
+
+    TooManyAttempts:
+      type: object
+      properties:
+        retryAfterSeconds:
+          type: integer
+          format: int32
+          minimum: 1
+      required: [retryAfterSeconds]
 
     ValidationErrors:
       type: object
