@@ -42,6 +42,7 @@ type handlers struct {
 	store      Store
 	minter     *minter
 	authorizer authz.Authorizer
+	passwords  *passwordLimiter
 	// publicSignUpEnabled opens registerUser; the zero value keeps it closed.
 	publicSignUpEnabled bool
 }
@@ -145,6 +146,13 @@ func (h *handlers) authenticate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	check, wait := h.passwords.signIn(*request.EmailAddress)
+	if wait > 0 {
+		writeTooManyAttempts(w, wait)
+		return
+	}
+	defer check.release()
+
 	credential, err := h.store.CredentialByEmailAddress(r.Context(), *request.EmailAddress)
 	switch {
 	case errors.Is(err, ErrUserNotFound):
@@ -156,6 +164,7 @@ func (h *handlers) authenticate(w http.ResponseWriter, r *http.Request) {
 		// microseconds where a known address costs a bcrypt round enumerates
 		// the registered addresses on its own.
 		spendAComparison(*request.Password)
+		check.wrong()
 		h.refuseCredentials(w, r, *request.EmailAddress)
 		return
 	case err != nil:
@@ -163,9 +172,11 @@ func (h *handlers) authenticate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !passwordMatches(credential.PasswordHash, *request.Password) {
+		check.wrong()
 		h.refuseCredentials(w, r, *request.EmailAddress)
 		return
 	}
+	check.right()
 
 	token, err := h.minter.Mint(credential)
 	if err != nil {
@@ -369,6 +380,13 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
 func (h *handlers) confirmCurrentPassword(
 	w http.ResponseWriter, r *http.Request, actorUserID, targetUserID int64, password string,
 ) bool {
+	check, wait := h.passwords.currentPassword(actorUserID)
+	if wait > 0 {
+		writeTooManyAttempts(w, wait)
+		return false
+	}
+	defer check.release()
+
 	hash, err := h.store.PasswordHashByUserID(r.Context(), actorUserID)
 	if err != nil && !errors.Is(err, ErrUserNotFound) {
 		h.fail(w, r, err)
@@ -376,8 +394,11 @@ func (h *handlers) confirmCurrentPassword(
 	}
 	matched := err == nil && passwordMatches(hash, password)
 	outcome := "accepted"
-	if !matched {
+	if matched {
+		check.right()
+	} else {
 		outcome = "refused"
+		check.wrong()
 	}
 	slog.Info("a credential change was checked",
 		"actorUserId", actorUserID, "targetUserId", targetUserID, "outcome", outcome)

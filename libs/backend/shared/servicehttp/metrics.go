@@ -46,6 +46,11 @@ func NewMetrics() *Metrics {
 	return &Metrics{registry: registry, duration: duration}
 }
 
+// Register adds a service's own series to the scrape.
+func (m *Metrics) Register(collector prometheus.Collector) error {
+	return m.registry.Register(collector)
+}
+
 // Handler serves the scrape endpoint.
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})

@@ -35,6 +35,7 @@ const (
 	envCORSAllowedMethods    = "ID_CORS_ALLOWED_METHODS"
 	envCORSAllowedHeaders    = "ID_CORS_ALLOWED_HEADERS"
 	envPublicSignUp          = "ID_PUBLIC_SIGN_UP_ENABLED"
+	envSignInLimitMode       = "ID_SIGN_IN_LIMIT_MODE"
 	envAppVersion            = "APP_VERSION"
 	envShutdownTimeoutSecond = "ID_SHUTDOWN_TIMEOUT_SECONDS"
 )
@@ -84,7 +85,9 @@ type Config struct {
 	// PublicSignUpEnabled opens POST /auth/user. Anything but "true" leaves it
 	// closed, so a missing or mistyped value can never let strangers register.
 	PublicSignUpEnabled bool
-	Version             string
+	// SignInLimit is off, report or enforce; anything else reports.
+	SignInLimit limitMode
+	Version     string
 }
 
 func configFromEnvironment() (Config, error) {
@@ -117,6 +120,7 @@ func configFromEnvironment() (Config, error) {
 		},
 		ShutdownTimeoutSeconds: envInt(envShutdownTimeoutSecond, defaultShutdownTimeoutS),
 		PublicSignUpEnabled:    util.GetEnvOrDefault(envPublicSignUp, "") == "true",
+		SignInLimit:            parseLimitMode(util.GetEnvOrDefault(envSignInLimitMode, "")),
 		Version:                util.GetEnvOrDefault(envAppVersion, ""),
 	}
 

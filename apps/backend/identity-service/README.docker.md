@@ -60,6 +60,7 @@ verifiers refuse.
 | `ID_CORS_ALLOWED_METHODS`              | seven      | Comma-separated preflight methods                  |
 | `ID_CORS_ALLOWED_HEADERS`              | two        | Comma-separated preflight headers                  |
 | `ID_PUBLIC_SIGN_UP_ENABLED`            | unset      | `true` opens `POST /auth/user`                     |
+| `ID_SIGN_IN_LIMIT_MODE`                | `report`   | `off`, `report`, `enforce`; YAML needs `"off"`     |
 | `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`       | Drain window on `SIGTERM`                          |
 
 ## Observability
