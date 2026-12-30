@@ -70,6 +70,11 @@ Public sign-up (`POST /auth/user`) answers 403 unless
 `UR_PUBLIC_SIGN_UP_ENABLED=true`. Admins create accounts through
 `POST /api/users`.
 
+Wrong passwords are limited per account and password checks per replica.
+`UR_SIGN_IN_LIMIT_MODE` is `off`, `report` (the default: answer as before and
+count what would have been refused in `sign_in_refusals_total`) or `enforce`
+(answer 429). In YAML, quote `"off"`: unquoted it becomes `false`, which means `report`.
+
 ---
 
 ## 🚀 Running the Application
