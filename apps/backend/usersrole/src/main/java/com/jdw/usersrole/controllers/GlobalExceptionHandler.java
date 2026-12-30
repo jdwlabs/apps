@@ -4,7 +4,9 @@ import com.jdw.usersrole.exceptions.IconUploadException;
 import com.jdw.usersrole.exceptions.IncorrectCurrentPasswordException;
 import com.jdw.usersrole.exceptions.ResourceExistsException;
 import com.jdw.usersrole.exceptions.ResourceNotFoundException;
+import com.jdw.usersrole.exceptions.TooManyAttemptsException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +44,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IncorrectCurrentPasswordException.class)
     public ResponseEntity<Map<String, String>> handle(IncorrectCurrentPasswordException ex) {
         return ResponseEntity.badRequest().body(Map.of("currentPassword", ex.getMessage()));
+    }
+
+    // No line of its own: the sign-in path already logs each try.
+    @ExceptionHandler(TooManyAttemptsException.class)
+    public ResponseEntity<Map<String, Integer>> handle(TooManyAttemptsException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("retryAfterSeconds", ex.getRetryAfterSeconds()));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

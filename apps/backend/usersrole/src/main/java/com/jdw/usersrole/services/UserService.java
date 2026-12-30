@@ -16,6 +16,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,9 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RoleRepository roleRepository;
+    // Injected by the container; the default lets the service be built on its own.
+    @Autowired
+    private PasswordAttemptLimiter attemptLimiter = PasswordAttemptLimiter.unlimited();
 
     @ExecutionTimeLogger
     public List<User> getAllUsers(int page, int size) {
@@ -115,7 +119,15 @@ public class UserService {
 
     // Requires the caller's own password, so a stolen token alone cannot take over an account.
     private void confirmCurrentPassword(User requester, Long targetUserId, String currentPassword) {
-        boolean matched = matches(currentPassword, requester.password());
+        boolean matched;
+        try (var attempt = attemptLimiter.currentPassword(requester.id())) {
+            matched = matches(currentPassword, requester.password());
+            if (matched) {
+                attempt.right();
+            } else {
+                attempt.wrong();
+            }
+        }
         log.info("A credential change was checked: actorUserId={}, targetUserId={}, outcome={}",
                 requester.id(), targetUserId, matched ? "accepted" : "refused");
         if (!matched) {
