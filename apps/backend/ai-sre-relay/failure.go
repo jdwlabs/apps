@@ -67,19 +67,20 @@ func failureReport(a Alert, reason string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "⚠️ Automated investigation failed: %s. This attempt produced no analysis; it is made again the next time Alertmanager notifies this alert.\n", reason)
 	for _, f := range [][2]string{
-		{"Alert", oneLine(a.Name())},
-		{"Severity", oneLine(a.Severity())},
-		{"Namespace", oneLine(a.Namespace())},
-		{"Pod", oneLine(a.Labels["pod"])},
-		{"Instance", oneLine(a.Labels["instance"])},
-		{"Job", oneLine(a.Labels["job"])},
+		{"Alert", a.Name()},
+		{"Severity", a.Severity()},
+		{"Namespace", a.Namespace()},
+		{"Pod", a.Labels["pod"]},
+		{"Instance", a.Labels["instance"]},
+		{"Job", a.Labels["job"]},
 		{"Started", a.StartsAt},
 		{"Fingerprint", a.Fingerprint},
 		{"Summary", a.Annotations["summary"]},
 		{"Description", a.Annotations["description"]},
 	} {
-		if f[1] != "" {
-			fmt.Fprintf(&b, "\n%s: %s", f[0], truncate(f[1], maxFactRunes))
+		// Annotations too: alert rules quote label values in them.
+		if v := oneLine(f[1]); v != "" {
+			fmt.Fprintf(&b, "\n%s: %s", f[0], truncate(v, maxFactRunes))
 		}
 	}
 	return b.String()
