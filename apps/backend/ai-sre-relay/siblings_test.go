@@ -502,3 +502,24 @@ func TestClosedTicketAlertIsNamedOnlyOnADifferentTicket(t *testing.T) {
 		})
 	}
 }
+
+// Another batch may file an instance on its own ticket at any moment, and an
+// analysis that could not be written must not take it back.
+func TestUnfiledAnalysisNeverTakesAnInstanceBack(t *testing.T) {
+	ctx, log := context.Background(), silentLogger()
+	a := joined(named("fp-a", "PodCrash"), "fp-b")
+	for range 20000 {
+		p := newTestPipeline(t, &countingHolmes{}, &fakeJira{upsertErr: errors.New("jira down")}, time.Hour, &fakeClock{})
+		p.remember(a, "OPS-1", false)
+		moved := make(chan struct{})
+		go func() {
+			defer close(moved)
+			p.remember(a.Siblings[0], "OPS-2", false)
+		}()
+		p.recordUnfiled(ctx, log, a, "")
+		<-moved
+		if got := p.active["fp-b"].issue; got != "OPS-2" {
+			t.Fatalf("fp-b on %s, want the ticket that filed it", got)
+		}
+	}
+}

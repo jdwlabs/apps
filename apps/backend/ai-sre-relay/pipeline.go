@@ -284,6 +284,11 @@ func (p *Pipeline) trackSiblings(a Alert, issue IssueKey, keepValue bool) {
 func (p *Pipeline) claimInstances(alerts []Alert, issue IssueKey) []Alert {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.claimInstancesLocked(alerts, issue)
+}
+
+// claimInstancesLocked is claimInstances for callers that hold p.mu.
+func (p *Pipeline) claimInstancesLocked(alerts []Alert, issue IssueKey) []Alert {
 	var pending []Alert
 	for _, one := range alerts {
 		if one.Fingerprint == "" {
@@ -329,9 +334,8 @@ func (p *Pipeline) tracksTicket(issue IssueKey) bool {
 
 // trackedTicket returns the ticket already tracking a or one of its siblings,
 // preferring one that tracks a current firing over a leftover of an earlier one.
+// Callers hold p.mu.
 func (p *Pipeline) trackedTicket(a Alert) (IssueKey, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	for _, current := range []bool{true, false} {
 		for _, one := range instances(a) {
 			f, ok := p.active[one.Fingerprint]
@@ -355,14 +359,22 @@ func joining(a Alert, issue, closed IssueKey) []Alert {
 // recordUnfiled names the instances that joined a tracked ticket when the
 // analysis itself could not be written to Jira. a was analysed but its ticket
 // does not say so, so if it was not tracked before it must not become a repeat.
-// A failed write says nothing about which ticket owns an instance, so one
-// tracked on another ticket stays there.
 func (p *Pipeline) recordUnfiled(ctx context.Context, log *slog.Logger, a Alert, closed IssueKey) {
+	issue, pending := p.claimUnfiled(a, closed)
+	p.nameInstances(ctx, log, a, pending, issue)
+}
+
+// claimUnfiled picks the ticket for recordUnfiled and claims the instances new to
+// it. A failed write says nothing about which ticket owns an instance, so one
+// tracked on another ticket stays there; checking that and claiming under one
+// lock keeps a batch that moves it meanwhile from being undone.
+func (p *Pipeline) claimUnfiled(a Alert, closed IssueKey) (IssueKey, []Alert) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	issue, ok := p.trackedTicket(a)
 	if !ok {
-		return
+		return "", nil
 	}
-	p.mu.Lock()
 	f, known := p.active[a.Fingerprint]
 	var unowned []Alert
 	for _, one := range joining(a, issue, closed) {
@@ -370,19 +382,21 @@ func (p *Pipeline) recordUnfiled(ctx context.Context, log *slog.Logger, a Alert,
 			unowned = append(unowned, one)
 		}
 	}
-	p.mu.Unlock()
-	p.recordInstances(ctx, log, a, unowned, issue)
+	pending := p.claimInstancesLocked(unowned, issue)
 	if !known || f.issue != issue || f.startsAt != a.StartsAt {
-		p.mu.Lock()
-		defer p.mu.Unlock()
 		p.updateTracked(a, issue, func(f *firing) { f.failed = true })
 	}
+	return issue, pending
 }
 
-// recordInstances names on the ticket the instances new to it, or once in
-// Discord when the ticket cannot take them.
+// recordInstances names on the ticket the instances new to it.
 func (p *Pipeline) recordInstances(ctx context.Context, log *slog.Logger, a Alert, alerts []Alert, issue IssueKey) {
-	pending := p.claimInstances(alerts, issue)
+	p.nameInstances(ctx, log, a, p.claimInstances(alerts, issue), issue)
+}
+
+// nameInstances names claimed instances on the ticket, or once in Discord when
+// the ticket cannot take them.
+func (p *Pipeline) nameInstances(ctx context.Context, log *slog.Logger, a Alert, pending []Alert, issue IssueKey) {
 	if len(pending) == 0 {
 		return
 	}
