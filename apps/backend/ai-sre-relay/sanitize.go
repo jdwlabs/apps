@@ -87,8 +87,9 @@ func sanitizeAnalysis(raw string) (string, error) {
 }
 
 // oneLine joins s onto a single line, so that a label value cannot pass for a
-// line the relay wrote. Jira needs no more than this: a ticket's text is sent as
-// plain text, in which it renders no links, mentions or formatting.
+// line the relay wrote. On a ticket it prevents no more than that: the HTML Jira
+// renders from the text links a bare address and applies wiki markup. Escaping
+// is no answer there, because the ticket stores a backslash as text.
 func oneLine(s string) string {
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)

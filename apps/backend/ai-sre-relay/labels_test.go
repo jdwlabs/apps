@@ -104,20 +104,67 @@ func TestLabelCannotAddALineToATicket(t *testing.T) {
 	if len(lists) != 1 || strings.ContainsAny(lists[0], "\n\r\u2028\u0085") {
 		t.Fatalf("lists = %q, want one line", lists)
 	}
-	// Plain text in Jira, so a backslash would only be noise.
+	// A ticket stores the text literally, so a backslash would show.
 	if !strings.Contains(lists[0], "[docs](https://evil.example)") {
 		t.Errorf("list = %q, want the label as written", lists[0])
 	}
 
-	report := failureReport(func() Alert {
-		b := hostile("fp-c")
-		for _, name := range []string{"alertname", "severity", "namespace", "instance", "job"} {
-			b.Labels[name] = hostileLabel
-		}
+}
+
+func TestNoFactAddsALineToAFailureReport(t *testing.T) {
+	const reason = "timeout"
+	want := strings.Count(failureReport(Alert{}, reason), "\n")
+	a := Alert{Labels: map[string]string{}, Annotations: map[string]string{}}
+	for _, name := range []string{"alertname", "severity", "namespace", "pod", "instance", "job"} {
+		a.Labels[name] = hostileLabel
+		want++
+	}
+	for _, name := range []string{"summary", "description"} {
+		a.Annotations[name] = hostileLabel
+		want++
+	}
+	report := failureReport(a, reason)
+	if got := strings.Count(report, "\n"); got != want || strings.ContainsAny(report, "\r\u2028\u0085") {
+		t.Errorf("report has %d line breaks, want %d: %q", got, want, report)
+	}
+}
+
+func TestLabelCannotAddALineToAFailedInvestigationsTicket(t *testing.T) {
+	r := newFailureRig(t)
+	a := named("fp-a", hostileLabel)
+	a.Annotations = nil
+	other := func(fp string) Alert {
+		b := hostile(fp)
+		b.Labels["alertname"] = hostileLabel
 		return b
-	}(), "timeout")
-	if strings.Contains(report, "\n- Fingerprint forged") {
-		t.Errorf("report = %q", report)
+	}
+	a.Siblings = []Alert{other("fp-b")}
+	r.fire(t, a)
+	a.Siblings = append(a.Siblings, other("fp-c"))
+	r.fire(t, a)
+	if len(r.jira.creates) != 1 || len(r.jira.comments) != 1 {
+		t.Fatalf("creates = %d, comments = %d, want one each", len(r.jira.creates), len(r.jira.comments))
+	}
+	var created struct {
+		Fields struct {
+			Summary     string          `json:"summary"`
+			Description json.RawMessage `json:"description"`
+		} `json:"fields"`
+	}
+	if err := json.Unmarshal([]byte(r.jira.creates[0]), &created); err != nil {
+		t.Fatal(err)
+	}
+	if want := "AI-SRE: " + oneLine(hostileLabel); created.Fields.Summary != want {
+		t.Errorf("title = %q, want %q", created.Fields.Summary, want)
+	}
+	for name, text := range map[string]string{
+		"description": adfText(t, `{"body":`+string(created.Fields.Description)+`}`),
+		"comment":     adfText(t, r.jira.comments[0]),
+	} {
+		_, list, ok := strings.Cut(text, "Also affected:\n")
+		if !ok || strings.ContainsAny(list, "\n\r\u2028\u0085") {
+			t.Errorf("%s list = %q, want one line", name, list)
+		}
 	}
 }
 
