@@ -4,6 +4,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // The Holmes /api/chat "analysis" field is the backing LLM's final message,
@@ -83,6 +84,15 @@ func sanitizeAnalysis(raw string) (string, error) {
 		return "", errAnalysisEmpty
 	}
 	return out, nil
+}
+
+// oneLine joins s onto a single line, so that a label value cannot pass for a
+// line the relay wrote. Jira needs no more than this: a ticket's text is sent as
+// plain text, in which it renders no links, mentions or formatting.
+func oneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
 }
 
 // isJSONToolCall reports whether s is a JSON payload shaped like a tool or

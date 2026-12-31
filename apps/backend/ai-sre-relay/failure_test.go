@@ -607,7 +607,7 @@ func TestInstanceLineKeepsNamingLabelsWhenTruncated(t *testing.T) {
 	a := named("fp-a", "KubeStatefulSetReplicasMismatch")
 	a.Labels["container"] = strings.Repeat("c", 300)
 	a.Labels["statefulset"] = "world"
-	line := instanceList([]Alert{a}, 1)
+	line := instanceList([]Alert{a}, 1, oneLine)
 	if !strings.Contains(line, "statefulset world") || !strings.Contains(line, a.StartsAt) || a.Labels["statefulset"] != "world" {
 		t.Fatalf("line = %q, labels = %v", line, a.Labels)
 	}

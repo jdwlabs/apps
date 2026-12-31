@@ -92,7 +92,7 @@ func embedTitle(a Alert) string {
 	if a.Status == statusResolved {
 		prefix = "✅ RESOLVED"
 	}
-	return truncate(prefix+" · "+a.Name(), maxEmbedTitle)
+	return truncate(prefix+" · "+oneLine(a.Name()), maxEmbedTitle)
 }
 
 // buildEmbeds renders the alert's embed and, when its tenant is known, a
@@ -123,10 +123,10 @@ func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issu
 		e.URL = fmt.Sprintf("%s/browse/%s", d.jiraBaseURL, issue)
 	}
 	if ns := a.Namespace(); ns != "" {
-		e.Fields = append(e.Fields, discordEmbedField{Name: "Namespace", Value: truncate(ns, maxEmbedFieldValue), Inline: true})
+		e.Fields = append(e.Fields, discordEmbedField{Name: "Namespace", Value: truncate(discordText(ns), maxEmbedFieldValue), Inline: true})
 	}
 	if sev := a.Severity(); sev != "" {
-		e.Fields = append(e.Fields, discordEmbedField{Name: "Severity", Value: truncate(sev, maxEmbedFieldValue), Inline: true})
+		e.Fields = append(e.Fields, discordEmbedField{Name: "Severity", Value: truncate(discordText(sev), maxEmbedFieldValue), Inline: true})
 	}
 	if issue != "" {
 		e.Fields = append(e.Fields, discordEmbedField{
@@ -176,6 +176,17 @@ func (d *DiscordNotifier) Notify(ctx context.Context, a Alert, an Analysis, issu
 	}
 	return nil
 }
+
+// discordMarkup escapes what Discord turns into links, mentions or formatting. A
+// bare URL is linked too, so its scheme is broken up. A cut after a backslash
+// is harmless: the escape then applies to the ellipsis.
+var discordMarkup = strings.NewReplacer(
+	`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`,
+	"[", `\[`, "<", `\<`, "@", `\@`, "://", `\://`,
+)
+
+// discordText renders untrusted text as one line that reads as written.
+func discordText(s string) string { return discordMarkup.Replace(oneLine(s)) }
 
 // truncate shortens s to at most n characters, appending an ellipsis. It cuts
 // on rune boundaries: slicing bytes can split a multibyte character, and
