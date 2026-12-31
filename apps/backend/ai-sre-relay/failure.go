@@ -67,12 +67,12 @@ func failureReport(a Alert, reason string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "⚠️ Automated investigation failed: %s. This attempt produced no analysis; it is made again the next time Alertmanager notifies this alert.\n", reason)
 	for _, f := range [][2]string{
-		{"Alert", a.Name()},
-		{"Severity", a.Severity()},
-		{"Namespace", a.Namespace()},
-		{"Pod", a.Labels["pod"]},
-		{"Instance", a.Labels["instance"]},
-		{"Job", a.Labels["job"]},
+		{"Alert", oneLine(a.Name())},
+		{"Severity", oneLine(a.Severity())},
+		{"Namespace", oneLine(a.Namespace())},
+		{"Pod", oneLine(a.Labels["pod"])},
+		{"Instance", oneLine(a.Labels["instance"])},
+		{"Job", oneLine(a.Labels["job"])},
 		{"Started", a.StartsAt},
 		{"Fingerprint", a.Fingerprint},
 		{"Summary", a.Annotations["summary"]},
@@ -267,7 +267,7 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 		} else {
 			where = fmt.Sprintf("%s could not record this alert, so this message is the only record.", issue)
 		}
-		where += "\n\nAffected instances:\n" + instanceList(missing, maxNoticeInstances)
+		where += "\n\nAffected instances:\n" + instanceList(missing, maxNoticeInstances, discordText)
 	}
 	n := p.outage.failed(p.now(), subjects...)
 	untold := func() {
@@ -288,7 +288,7 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 	if n.start {
 		if !send(investigatorAlert(statusFiring), fmt.Sprintf(
 			"⚠️ Investigations started failing: %s. Affected: %s. %s\n\nAlerts keep getting tickets; further failures are summarised at most every %s.",
-			reason, a.Name(), where, outageNoticeInterval), issue) {
+			reason, discordText(a.Name()), where, outageNoticeInterval), issue) {
 			p.outage.unsent(n)
 			untold()
 		}

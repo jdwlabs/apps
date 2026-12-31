@@ -641,7 +641,7 @@ func (j *JiraClient) commentFailure(ctx context.Context, key IssueKey, a Alert, 
 		}
 	}
 	if len(others) > 0 {
-		text += "\n\nAlso affected:\n" + instanceList(others, maxListedInstances)
+		text += "\n\nAlso affected:\n" + instanceList(others, maxListedInstances, oneLine)
 		written = append(written, others[:min(len(others), maxListedInstances)]...)
 	}
 	if _, err := j.commentOn(ctx, key, text); err != nil {
@@ -670,13 +670,16 @@ func listed(a Alert) []Alert {
 	return instances(a)[:1+min(len(a.Siblings), maxListedInstances)]
 }
 
-// namingLabels usually say which object an alert is about.
-var namingLabels = []string{"pod", "statefulset", "deployment", "daemonset", "job_name", "persistentvolumeclaim", "instance"}
+// namingLabels usually say which object an alert is about. The namespace leads
+// because a ticket collects one alert name across namespaces.
+var namingLabels = []string{"namespace", "pod", "statefulset", "deployment", "daemonset", "job_name", "persistentvolumeclaim", "instance"}
 
 // unlistedLabels are shared by every instance collapsed together.
-var unlistedLabels = []string{"alertname", "namespace", "severity"}
+var unlistedLabels = []string{"alertname", "severity"}
 
-func instanceList(alerts []Alert, limit int) string {
+// instanceList names each alert on a line of its own. render makes a line safe
+// for where it is shown: labels hold whatever the alerting target put in them.
+func instanceList(alerts []Alert, limit int, render func(string) string) string {
 	var b strings.Builder
 	for _, one := range alerts[:min(len(alerts), limit)] {
 		line := "- Fingerprint " + one.Fingerprint
@@ -692,7 +695,7 @@ func instanceList(alerts []Alert, limit int) string {
 				done = append(done, name)
 			}
 		}
-		b.WriteString("\n" + truncate(line, maxInstanceRunes))
+		b.WriteString("\n" + truncate(render(line), maxInstanceRunes))
 	}
 	if more := len(alerts) - limit; more > 0 {
 		fmt.Fprintf(&b, "\n- and %d more", more)
@@ -812,7 +815,7 @@ func (j *JiraClient) commentOn(ctx context.Context, key IssueKey, text string) (
 
 func (j *JiraClient) create(ctx context.Context, a Alert, an Analysis) (IssueKey, error) {
 	if an.Failed && len(a.Siblings) > 0 {
-		an.RootCause += "\n\nAlso affected:\n" + instanceList(a.Siblings, maxListedInstances)
+		an.RootCause += "\n\nAlso affected:\n" + instanceList(a.Siblings, maxListedInstances, oneLine)
 	}
 	labels := []string{j.label(a), "ai-sre"}
 	if al := j.alertLabel(a); al != "" {
@@ -831,7 +834,7 @@ func (j *JiraClient) create(ctx context.Context, a Alert, an Analysis) (IssueKey
 		"fields": map[string]any{
 			"project":     map[string]string{"key": j.projectKey},
 			"issuetype":   map[string]string{"name": j.issueType},
-			"summary":     "AI-SRE: " + a.Name(),
+			"summary":     "AI-SRE: " + oneLine(a.Name()),
 			"description": description,
 			"labels":      labels,
 		},

@@ -416,7 +416,7 @@ func (p *Pipeline) recordInstances(ctx context.Context, log *slog.Logger, a Aler
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureNoticeTimeout)
 	defer cancel()
 	text := fmt.Sprintf("⚠️ %s could not record new instances of this alert, so this message is the only record.\n\nAffected instances:\n%s",
-		issue, instanceList(post, maxNoticeInstances))
+		issue, instanceList(post, maxNoticeInstances, discordText))
 	if derr := p.discord.Notify(nctx, a, Analysis{RootCause: text}, issue, nil, nil); derr != nil {
 		log.Error("discord new instance notice failed", "issue", issue, "err", derr)
 		p.mu.Lock()
@@ -459,7 +459,7 @@ func (j *JiraClient) NoteSiblings(ctx context.Context, key IssueKey, siblings []
 		return nil, missing, err
 	}
 	if _, err := j.commentOn(ctx, key, "➕ More instances of this alert are firing.\n\nAlso affected:\n"+
-		instanceList(missing, maxListedInstances)); err != nil {
+		instanceList(missing, maxListedInstances, oneLine)); err != nil {
 		return nil, missing, err
 	}
 	st.count++
