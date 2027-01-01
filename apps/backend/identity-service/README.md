@@ -85,24 +85,26 @@ looks for a `Stringer`.
 The datasource, signing key and token lifetime are read from the variables
 `usersrole` reads, so one chart value feeds both services through the cutover.
 
-| Variable                               | Default                          | Purpose                                                           |
-| -------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| `UR_JWT_SECRET_KEY`                    | _required_                       | Base64 HMAC key, byte-identical to the JVM's `app.jwt.secret-key` |
-| `UR_JWT_EXPIRATION_TIME_MS`            | `7200000`                        | Token lifetime                                                    |
-| `UR_PG_DATASOURCE_URL`                 | _required_                       | The JDBC URL Spring reads; translated to a libpq URL at startup   |
-| `UR_PG_USERNAME`                       | —                                | Database user                                                     |
-| `UR_PG_PASSWORD`                       | —                                | Database password                                                 |
-| `ID_PORT`                              | `8080`                           | Listen port                                                       |
-| `ID_JWT_ISSUER_ORIGIN`                 | _required_                       | `scheme://host:port` stamped into every token this service mints  |
-| `ID_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                            | `true` accepts a token from any issuer; relaxes verification only |
-| `ID_DB_MAX_CONNECTIONS`                | `5`                              | Pool ceiling                                                      |
-| `ID_DB_MIN_CONNECTIONS`                | `2`                              | Pool floor                                                        |
-| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | `https://*.jdwlabs.com`          | Spring's allowed-origin pattern syntax                            |
-| `ID_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists | Preflight `Access-Control-Allow-Methods`                          |
-| `ID_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`  | Preflight `Access-Control-Allow-Headers`                          |
-| `ID_PUBLIC_SIGN_UP_ENABLED`            | unset                            | `true` opens `POST /auth/user`; otherwise it answers 403          |
-| `ID_SIGN_IN_LIMIT_MODE`                | `report`                         | `off`, `report` or `enforce`; quote `"off"` in YAML               |
-| `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                             | Drain window on `SIGTERM`                                         |
+| Variable                               | Default                                     | Purpose                                                                                                           |
+| -------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `UR_JWT_SECRET_KEY`                    | _required_ unless `UR_JWT_KEYS` replaces it | Base64 HMAC key, byte-identical to the JVM's `app.jwt.secret-key`                                                 |
+| `UR_JWT_KEYS`                          | unset                                       | Keyed secrets, see the [key rotation runbook](https://github.com/jdwlabs/apps/blob/main/docs/jwt-key-rotation.md) |
+| `UR_JWT_SIGNING_KEY_ID`                | unset                                       | Kid to mint with; unset mints with the unkeyed secret                                                             |
+| `UR_JWT_EXPIRATION_TIME_MS`            | `7200000`                                   | Token lifetime                                                                                                    |
+| `UR_PG_DATASOURCE_URL`                 | _required_                                  | The JDBC URL Spring reads; translated to a libpq URL at startup                                                   |
+| `UR_PG_USERNAME`                       | —                                           | Database user                                                                                                     |
+| `UR_PG_PASSWORD`                       | —                                           | Database password                                                                                                 |
+| `ID_PORT`                              | `8080`                                      | Listen port                                                                                                       |
+| `ID_JWT_ISSUER_ORIGIN`                 | _required_                                  | `scheme://host:port` stamped into every token this service mints                                                  |
+| `ID_JWT_ALLOW_ANY_ISSUER_AND_AUDIENCE` | unset                                       | `true` accepts a token from any issuer; relaxes verification only                                                 |
+| `ID_DB_MAX_CONNECTIONS`                | `5`                                         | Pool ceiling                                                                                                      |
+| `ID_DB_MIN_CONNECTIONS`                | `2`                                         | Pool floor                                                                                                        |
+| `ID_CORS_ALLOWED_ORIGIN_PATTERNS`      | `https://*.jdwlabs.com`                     | Spring's allowed-origin pattern syntax                                                                            |
+| `ID_CORS_ALLOWED_METHODS`              | the seven `SecurityConfig` lists            | Preflight `Access-Control-Allow-Methods`                                                                          |
+| `ID_CORS_ALLOWED_HEADERS`              | `Authorization`, `Content-Type`             | Preflight `Access-Control-Allow-Headers`                                                                          |
+| `ID_PUBLIC_SIGN_UP_ENABLED`            | unset                                       | `true` opens `POST /auth/user`; otherwise it answers 403                                                          |
+| `ID_SIGN_IN_LIMIT_MODE`                | `report`                                    | `off`, `report` or `enforce`; quote `"off"` in YAML                                                               |
+| `ID_SHUTDOWN_TIMEOUT_SECONDS`          | `10`                                        | Drain window on `SIGTERM`                                                                                         |
 
 Only `https://*.jdwlabs.com` origins are allowed by default. To call the service
 from a frontend on localhost, set:

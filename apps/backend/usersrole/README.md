@@ -75,6 +75,9 @@ Wrong passwords are limited per account and password checks per replica.
 count what would have been refused in `sign_in_refusals_total`) or `enforce`
 (answer 429). In YAML, quote `"off"`: unquoted it becomes `false`, which means `report`.
 
+`UR_JWT_KEYS` and `UR_JWT_SIGNING_KEY_ID` are optional; see the
+[key rotation runbook](../../../docs/jwt-key-rotation.md).
+
 ---
 
 ## 🚀 Running the Application
