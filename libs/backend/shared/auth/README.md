@@ -24,6 +24,7 @@ libs/backend/shared/auth/
 ├── go.mod                     # module libs/backend/shared/auth
 ├── principal.go               # claim names and the verified principal
 ├── verifier.go                # HMAC parsing, signature and claim validation
+├── keys.go                    # the unkeyed secret and the keyed set
 ├── authz/rules.go             # one function per contract rule
 ├── authhttp/middleware.go     # net/http authentication and refusal shapes
 ├── authtest/minter.go         # test-only minter reproducing JwtService
@@ -33,19 +34,20 @@ libs/backend/shared/auth/
 
 ---
 
-## 🔐 The secret is shared, and rotating it is one operation
+## 🔐 The secrets are shared
 
-Both services read the base64 HMAC secret from **`UR_JWT_SECRET_KEY`**, the same
-variable Spring resolves `app.jwt.secret-key` from. Verification is a symmetric
-operation: the key that verifies is the key that signs.
+Both services read the same variables Spring resolves `app.jwt` from: the
+unkeyed secret **`UR_JWT_SECRET_KEY`** and the optional keyed set
+**`UR_JWT_KEYS`**. Verification is a symmetric operation: the key that verifies
+is the key that signs.
 
 - **The value must be byte-identical everywhere.** A service holding a different
   key rejects every token the others accept.
-- **Rotate all consumers together.** There is no key id in the header and no
-  second key accepted during a changeover, so a rotation is a simultaneous
-  restart of every service that mints or verifies, not a rolling one. Tokens
-  minted under the old key stop verifying the moment it is withdrawn — up to a
-  full token lifetime of callers forced to re-authenticate.
+- **The `kid` header selects the key.** A token with one is checked only against
+  that entry of `UR_JWT_KEYS`, and an unknown kid is refused; a token without
+  one is checked only against `UR_JWT_SECRET_KEY`. Rotation is therefore add,
+  cut over, wait, retire: see
+  [the runbook](../../../../docs/jwt-key-rotation.md).
 - **The algorithm follows the key length, never the token.** jjwt's
   `Keys.hmacShaKeyFor` picks the HMAC variant from the decoded key, and
   `signWith` writes that choice into the header: 32–47 bytes is HS256, 48–63 is
@@ -53,14 +55,13 @@ operation: the key that verifies is the key that signs.
   upper bound. `SigningMethodForKey` reproduces those thresholds, and the
   verifier and both Go minters take the variant from it — so a rotation to a key
   of any length keeps every implementation agreeing without a code change.
-- **The header is compared, never consulted.** The verifier hands its key to
-  the one variant the key derives and refuses every other `alg` with
+- **The algorithm is compared, never consulted.** The verifier hands a key to
+  the one variant that key derives and refuses every other `alg` with
   `ErrUnexpectedAlgorithm`: a different HMAC variant, `none`, or anything
   asymmetric. Letting the header choose is how algorithm-confusion forgeries
   start, and it would buy nothing, since nothing in this system signs with any
-  variant but the derived one. jjwt's own parser is looser here — it verifies
-  whichever HMAC variant the header names if the key is long enough for it —
-  and matching that looseness is not the goal of parity.
+  variant but the derived one. jjwt's own parser is looser here, so
+  `JwtService` makes the same comparison in its key locator.
 - **Padding is optional, and the deployed value has none.** jjwt's
   `Decoders.BASE64` sizes its output from the count of alphabet characters
   rather than requiring a whole final quantum, so it accepts a secret whose
