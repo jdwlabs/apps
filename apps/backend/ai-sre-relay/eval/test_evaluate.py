@@ -121,6 +121,31 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(record["usage"], {"prompt_tokens": 20, "completion_tokens": 4})
 
 
+    def context_ask(self, labels):
+        code, _, _, asks, _ = self.run_live({"analysis": "The disk is full."}, context={self.CASE_ID: labels})
+        self.assertEqual((code, len(asks)), (0, 1))
+        return asks[0].splitlines()
+
+    def test_context_kind_is_sent_as_the_relay_sends_it(self):
+        self.assertIn("Kind: Deployment", self.context_ask({"pod": "p", "kind": "Deployment"}))
+
+    def test_context_alertname_replaces_the_saved_name(self):
+        lines = self.context_ask({"alertname": "ExampleAlertName"})
+        self.assertIn("Alert: ExampleAlertName", lines)
+        self.assertIn("Namespace: ", lines)
+
+    def test_context_unknown_key_is_refused_before_anything_is_sent(self):
+        code, _, err, asks, _ = self.run_live({"analysis": "x"}, context={self.CASE_ID: {"nmespace": "n"}})
+        self.assertEqual((code, asks), (2, []))
+        self.assertIn("unknown key 'nmespace'", err)
+        self.assertIn("namespace", err.split("accepted:")[1])
+
+    def test_context_unknown_case_id_is_refused(self):
+        code, _, err, asks, _ = self.run_live({"analysis": "x"}, context={"01-typo": {}})
+        self.assertEqual((code, asks), (2, []))
+        self.assertIn("unknown case id '01-typo'", err)
+
+
 class CaseFileTest(unittest.TestCase):
     def test_at_least_ten_cases_with_rules_and_truth(self):
         cases = evaluate.load_cases()

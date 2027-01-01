@@ -14,6 +14,8 @@ UNKNOWN = "unknown"
 
 # The cleaning below mirrors the relay's sanitizeAnalysis; change both together.
 INVESTIGATE_ATTEMPTS = 2
+# The labels and the annotation that the relay puts in its prompt.
+CONTEXT_KEYS = ("alertname", "severity", "namespace", "pod", "kind", "description")
 TOOL_CALL_MARKUP = re.compile(
     r"<tool_call>.*?(?:</tool_call>|\Z)|<function=.*?(?:</function>|\Z)|<parameter=.*?(?:</parameter>|\Z)", re.DOTALL
 )
@@ -131,18 +133,32 @@ def list_price_cost(usage, price):
 
 
 def build_ask(alert):
-    """Follows the relay's prompt, without the fields that only a real alert has."""
+    """Follows the relay's prompt, without the fingerprint that only a real alert has."""
     lines = ["Investigate this firing Prometheus alert and identify the root cause."]
-    for label, key in (
-        ("Alert", "alert"),
-        ("Severity", "severity"),
-        ("Namespace", "namespace"),
-        ("Pod", "pod"),
-        ("Description", "description"),
-    ):
-        if alert.get(key):
-            lines.append(f"{label}: {alert[key]}")
+    for key in CONTEXT_KEYS:
+        # The relay writes the first three lines even when they are empty.
+        if key in CONTEXT_KEYS[:3] or alert.get(key):
+            label = "Alert" if key == "alertname" else key.capitalize()
+            lines.append(f"{label}: {alert.get(key, '')}")
     return "\n".join(lines) + "\n"
+
+
+def load_context(path, case_ids):
+    """Real alert labels per case id. Anything that would be silently ignored is refused."""
+    context = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    if not isinstance(context, dict):
+        raise ValueError("expected an object keyed by case id")
+    for case_id, labels in context.items():
+        if case_id not in case_ids:
+            raise ValueError(f"unknown case id {case_id!r}")
+        if not isinstance(labels, dict):
+            raise ValueError(f"{case_id}: expected an object of labels")
+        unknown = sorted(set(labels) - set(CONTEXT_KEYS))
+        if unknown:
+            raise ValueError(
+                f"{case_id}: unknown key {', '.join(map(repr, unknown))} (accepted: {', '.join(CONTEXT_KEYS)})"
+            )
+    return context
 
 
 def expected_cost_line(price, cases):
@@ -194,20 +210,27 @@ def live(args):
     if not args.send:
         print("error: live mode sends requests to a model; pass --send to confirm", file=sys.stderr)
         return 2
-    cases = [c for c in load_cases() if not args.case or c["id"] in args.case]
+    every_case = load_cases()
+    cases = [c for c in every_case if not args.case or c["id"] in args.case]
     if not cases:
         print("error: no cases selected", file=sys.stderr)
         return 2
+    context = {}
+    if args.context:
+        try:
+            context = load_context(args.context, {c["id"] for c in every_case})
+        except (OSError, ValueError) as error:
+            print(f"error: --context: {error}", file=sys.stderr)
+            return 2
     price = None
     if args.price_in is not None and args.price_out is not None:
         price = {"input_per_million": args.price_in, "output_per_million": args.price_out}
     print(f"cases: {len(cases)}  endpoint model: {args.model}")
     print(expected_cost_line(price, len(cases)))
-    context = json.loads(pathlib.Path(args.context).read_text(encoding="utf-8")) if args.context else {}
     passed = failed = 0
     records = {}
     for case in cases:
-        alert = {"alert": case["alert"], "severity": case["severity"], **context.get(case["id"], {})}
+        alert = {"alertname": case["alert"], "severity": case["severity"], **context.get(case["id"], {})}
         try:
             answer, usage = investigate(args, build_ask(alert))
         except (OSError, ValueError, http.client.HTTPException) as error:

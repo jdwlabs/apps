@@ -91,8 +91,15 @@ Live scores are not comparable with replay: the saved alerts are over, so the
 investigator sees a different cluster. By default only the alert name and
 severity are sent, which is less than the relay sends. `--context FILE` supplies
 real labels per case id, for example
-`{"01-hypervisor-memory": {"namespace": "..."}}`. Keep that file, and any `--out`
-file, out of the repository.
+`{"01-hypervisor-memory": {"alertname": "...", "namespace": "..."}}`. Accepted
+keys are `alertname`, `severity`, `namespace`, `pod`, `kind` and `description`;
+anything else is refused. Give the real `alertname`: the saved names have lost
+their prefixes. No fingerprint is sent. Keep that file, and any `--out` file,
+out of the repository.
+
+Each reply is cleaned as the relay cleans it. One that is empty or only tool-call
+markup is asked for once more, and then the case counts as without an answer. The
+token counts of a retried case cover both requests.
 
 ## Cost
 
