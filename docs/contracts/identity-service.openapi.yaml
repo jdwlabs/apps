@@ -1126,6 +1126,15 @@ components:
             Accepted on input, never returned. At least 8 characters with an
             upper-case letter, a lower-case letter, a digit and a symbol. Stored
             bcrypt-encoded.
+
+            A password being set (registration, creation, update) is at most 72
+            bytes of UTF-8; a longer one answers 400 with
+            `{"password": "Password must be at most 72 bytes long"}`. Signing in
+            is not bound by it and compares the first 72 bytes. `maxLength`
+            counts characters, so it cannot state this.
+
+            Blank means Java's `String.isBlank`, here and for `currentPassword`:
+            a no-break space is not blank.
           pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`])[A-Za-z\\d!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`]{8,}$"
       required: [emailAddress, password]
 

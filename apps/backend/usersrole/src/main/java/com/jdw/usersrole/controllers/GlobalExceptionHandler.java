@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -19,6 +20,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,14 +32,26 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handle(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
-        ex.getBindingResult().getAllErrors().forEach((error) -> {
-            String fieldName = ((FieldError) error).getField();
-            String errorMessage = error.getDefaultMessage();
-            errors.put(fieldName, errorMessage);
-        });
+        // One message per field and violations arrive in no fixed order, so the later put
+        // has to be the more basic rule.
+        ex.getBindingResult().getAllErrors().stream()
+                .sorted(Comparator.comparingInt(GlobalExceptionHandler::precedence))
+                .forEach((error) -> {
+                    String fieldName = ((FieldError) error).getField();
+                    String errorMessage = error.getDefaultMessage();
+                    errors.put(fieldName, errorMessage);
+                });
         // Not the exception itself: its text carries every rejected value, passwords included.
         log.warn("Request validation failed: {}", errors);
         return ResponseEntity.badRequest().body(errors);
+    }
+
+    private static int precedence(ObjectError error) {
+        return switch (String.valueOf(error.getCode())) {
+            case "NotNull", "NotBlank" -> 2;
+            case "MaxUtf8Bytes" -> 1;
+            default -> 0;
+        };
     }
 
     // Not logged here: the service has already recorded the refusal.
