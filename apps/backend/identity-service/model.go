@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // timestampLayout is the ISO-8601 form Jackson's DateSerializer writes for a
@@ -185,7 +186,7 @@ const passwordTooLong = "Password must be at most 72 bytes long"
 
 func (r NewUserRequest) Validate() map[string]string {
 	errors := r.UserRequest.Validate()
-	if !isBlank(r.Password) && len(*r.Password) > bcryptKeyBytes {
+	if !isBlankPassword(r.Password) && len(*r.Password) > bcryptKeyBytes {
 		errors["password"] = passwordTooLong
 	}
 	return errors
@@ -216,7 +217,7 @@ func (r UserUpdateRequest) LogValue() slog.Value {
 // predate today's rules and must still be provable.
 func (r UserUpdateRequest) Validate() map[string]string {
 	errors := NewUserRequest{r.UserRequest}.Validate()
-	if isBlank(r.CurrentPassword) {
+	if isBlankPassword(r.CurrentPassword) {
 		errors["currentPassword"] = "currentPassword is mandatory"
 	}
 	return errors
@@ -316,7 +317,7 @@ func (r UserRequest) Validate() map[string]string {
 		errors["emailAddress"] = "emailAddress is not valid"
 	}
 	switch {
-	case isBlank(r.Password):
+	case isBlankPassword(r.Password):
 		errors["password"] = "password is mandatory"
 	case !passwordMeetsPolicy(*r.Password):
 		errors["password"] = passwordRequirements
@@ -405,6 +406,25 @@ func (l UserIDList) Validate() map[string]string {
 // AuthResponse is the only body /auth/authenticate answers with.
 type AuthResponse struct {
 	JWTToken string `json:"jwtToken"`
+}
+
+// isBlankPassword is @NotBlank as usersrole decides it for a password, with
+// Java's String.isBlank: unlike strings.TrimSpace it counts the information
+// separators as whitespace, and NEL and the no-break spaces as content.
+func isBlankPassword(value *string) bool {
+	return value == nil || strings.IndexFunc(*value, func(character rune) bool {
+		return !isJavaWhitespace(character)
+	}) < 0
+}
+
+func isJavaWhitespace(character rune) bool {
+	switch {
+	case character >= '\t' && character <= '\r', character >= 0x1c && character <= 0x1f:
+		return true
+	case character == 0xa0, character == 0x2007, character == 0x202f:
+		return false
+	}
+	return unicode.In(character, unicode.Zs, unicode.Zl, unicode.Zp)
 }
 
 // isBlank folds @NotNull and @NotBlank together. Both carry the same message on

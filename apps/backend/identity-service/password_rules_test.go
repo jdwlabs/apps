@@ -115,3 +115,31 @@ func TestAnAccountWithALongerPasswordStillSignsInAndCanReplaceIt(t *testing.T) {
 		t.Errorf("signing in with a longer password is refused: %v", fields)
 	}
 }
+
+// Blank means what Java's String.isBlank means, which keeps the no-break spaces
+// and NEL as content.
+func TestABlankPasswordIsWhatUsersroleCallsBlank(t *testing.T) {
+	blank := []string{"", "   ", "\t\n\v\f\r", "\u001c\u001d\u001e\u001f", "\u2003\u2028\u3000",
+		strings.Repeat(" ", 80)}
+	notBlank := []string{"\u0085", "\u00a0", "\u2007", "\u202f", "\u0001", "\u200b"}
+	message := func(password string) string {
+		return UserRequest{EmailAddress: new(selfEmail), Password: new(password)}.Validate()["password"]
+	}
+	for _, password := range blank {
+		if got := message(password); got != "password is mandatory" {
+			t.Errorf("%q: got %q", password, got)
+		}
+		update := UserUpdateRequest{
+			UserRequest:     UserRequest{EmailAddress: new(selfEmail), Password: new(fixturePassword)},
+			CurrentPassword: new(password),
+		}
+		if got := update.Validate()["currentPassword"]; got != "currentPassword is mandatory" {
+			t.Errorf("current %q: got %q", password, got)
+		}
+	}
+	for _, password := range notBlank {
+		if got := message(password); got != passwordRequirements {
+			t.Errorf("%q: got %q", password, got)
+		}
+	}
+}

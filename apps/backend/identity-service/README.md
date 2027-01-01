@@ -187,6 +187,8 @@ on them would change at cutover:
 - The public registration audits its row as created by user id 1, hard-coded.
 - Granting or revoking role id 1 requires the caller to already hold it, checked
   against `auth.users_roles`, because the guard is written in terms of an id.
+- A blank `password` or `currentPassword` is what Java's `String.isBlank`
+  accepts, so a no-break space is not blank.
 - `@Email` is two checks rather than one regexp: Hibernate Validator's own
   address checks run before the pattern the DTO declares, so a 65-character
   local part, `a..b@x.co` and `a@-b.co` are all 400. Reproducing the pattern
