@@ -177,6 +177,20 @@ func (r UserRequest) emailAddress() string {
 	return *r.EmailAddress
 }
 
+// NewUserRequest is the body that creates an account. It adds the rule for a
+// password being set, which signing in with an existing one must not meet.
+type NewUserRequest struct{ UserRequest }
+
+const passwordTooLong = "Password must be at most 72 bytes long"
+
+func (r NewUserRequest) Validate() map[string]string {
+	errors := r.UserRequest.Validate()
+	if !isBlank(r.Password) && len(*r.Password) > bcryptKeyBytes {
+		errors["password"] = passwordTooLong
+	}
+	return errors
+}
+
 // UserUpdateRequest is the update body. CurrentPassword is the caller's own
 // password, also when they are updating somebody else.
 type UserUpdateRequest struct {
@@ -201,7 +215,7 @@ func (r UserUpdateRequest) LogValue() slog.Value {
 // Validate applies no password policy to CurrentPassword: a stored password may
 // predate today's rules and must still be provable.
 func (r UserUpdateRequest) Validate() map[string]string {
-	errors := r.UserRequest.Validate()
+	errors := NewUserRequest{r.UserRequest}.Validate()
 	if isBlank(r.CurrentPassword) {
 		errors["currentPassword"] = "currentPassword is mandatory"
 	}

@@ -16,11 +16,10 @@ import (
 // app.jwt.expiration-time-ms default of 7200000.
 const defaultTokenTTL = 2 * time.Hour
 
-// bcryptKeyBytes is the key length bcrypt actually consumes. Spring's BCrypt
-// truncates silently at this length; x/crypto refuses anything longer outright.
-// Truncating here keeps both halves working: a password over the limit is
-// accepted as the JVM accepts it, and a hash the JVM stored for such a password
-// still verifies.
+// bcryptKeyBytes is the key length bcrypt consumes, and the longest password
+// that can be set. An existing account may still sign in with a longer one:
+// Spring's BCrypt refuses to encode past this length but truncates when it
+// compares, where x/crypto does not truncate for us.
 const bcryptKeyBytes = 72
 
 // ErrNoSigningKey is returned by newMinter rather than left to surface on the

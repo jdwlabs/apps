@@ -63,9 +63,10 @@ agreeing with each other.
 
 **Password hashing is bcrypt at cost 10**, the default `BCryptPasswordEncoder`
 uses, and the comparison accepts the `$2a$`, `$2b$` and `$2y$` prefixes so hashes
-already in `auth.users` verify unchanged. A password longer than 72 bytes is
-truncated rather than refused, because Spring's BCrypt truncates silently and
-refusing would lock out an account the JVM created.
+already in `auth.users` verify unchanged. A new password longer than 72 bytes is
+a 400 on sign-up, creation and update, in both services. Signing in, and
+`currentPassword`, still compare the first 72 bytes only, so an account whose
+password is longer keeps working.
 
 A sign-in for an address with no row compares against a decoy hash and throws
 the result away, so it costs what a real check costs. Without it the two
