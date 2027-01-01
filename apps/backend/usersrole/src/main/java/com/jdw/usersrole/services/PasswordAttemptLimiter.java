@@ -95,7 +95,9 @@ public class PasswordAttemptLimiter {
     }
 
     static PasswordAttemptLimiter unlimited() {
-        return new PasswordAttemptLimiter("off", new SimpleMeterRegistry());
+        // Not the logging constructor: a stand-in's mode would read as the service's own.
+        return new PasswordAttemptLimiter(
+                "off", new SimpleMeterRegistry(), System::nanoTime, CHECKS_PER_SECOND, CHECK_BURST);
     }
 
     Attempt signIn(String emailAddress) {
