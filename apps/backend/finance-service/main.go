@@ -25,16 +25,22 @@ func main() {
 	}
 }
 
+func newServer(config Config, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              config.Address,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		// Or the server answers "OPTIONS *" with 200 without asking the handler.
+		DisableGeneralOptionsHandler: true,
+	}
+}
+
 func run(ctx context.Context, config Config) error {
 	handler, err := newHandler(config.Version)
 	if err != nil {
 		return err
 	}
-	server := &http.Server{
-		Addr:              config.Address,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	server := newServer(config, handler)
 
 	failed := make(chan error, 1)
 	go func() {
