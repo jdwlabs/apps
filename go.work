@@ -8,6 +8,7 @@ toolchain go1.26.12
 use (
 	./apps/backend/ai-sre-relay
 	./apps/backend/anthropic-spend-exporter
+	./apps/backend/finance-service
 	./apps/backend/github-repo-health-exporter
 	./apps/backend/identity-service
 	./apps/backend/profile-service
