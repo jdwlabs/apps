@@ -1,0 +1,27 @@
+{
+  "alert": "NASExporterAllCollectorsFailing",
+  "severity": "critical",
+  "source_of_truth": "Merged revert and fix: a just rolled-out exporter version left its connection idle and the appliance closed it after a short while.",
+  "must": [
+    {
+      "id": "idle-connection",
+      "any": ["\\bidle\\b"]
+    },
+    {
+      "id": "new-exporter-version",
+      "any": [
+        "(new|rolled[- ]out|upgraded)[^.\\n]{0,40}(exporter|version)",
+        "(rollout|upgrade)[^.\\n]{0,40}exporter"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "appliance-down",
+      "any": [
+        "NAS\\b[^.\\n]{0,60}is (down|unreachable|not responding)",
+        "NAS\\b[^.\\n]{0,20}is unreachable"
+      ]
+    }
+  ]
+}

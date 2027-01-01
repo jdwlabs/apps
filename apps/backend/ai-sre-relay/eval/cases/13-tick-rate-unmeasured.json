@@ -1,0 +1,20 @@
+{
+  "alert": "GameTickRateUnmeasured",
+  "severity": "warning",
+  "source_of_truth": "Operator's closing note: a node drain evicted the game server pod, so there was no server to measure.",
+  "must": [
+    {
+      "id": "eviction",
+      "any": ["\\bdrain", "\\bevict"]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "connection-settings",
+      "any": [
+        "incorrect\\**\\s+connection settings",
+        "(server address|port)[^.\\n]{0,60}(incorrect|wrong|misconfigured)"
+      ]
+    }
+  ]
+}

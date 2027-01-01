@@ -1,0 +1,21 @@
+{
+  "alert": "GameServerUnreachable",
+  "severity": "critical",
+  "source_of_truth": "Operator's status note and merged fix: a save hold that never ended wedged the server; a watchdog for it was added.",
+  "must": [
+    {
+      "id": "stuck-save-hold",
+      "any": [
+        "save[- ]?hold",
+        "saving[^.\\n]{0,30}(paused|held|stuck)",
+        "(held|stuck) save"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "read-only-filesystem",
+      "any": ["remounted read-only"]
+    }
+  ]
+}

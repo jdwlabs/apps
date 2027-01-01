@@ -1,0 +1,22 @@
+{
+  "alert": "HypervisorMemoryHigh",
+  "severity": "warning",
+  "source_of_truth": "Operator's correction on the ticket (a temporary test machine on top of an enlarged guest) and the merged change to the alert threshold.",
+  "must": [
+    {
+      "id": "guest-allocation-changed",
+      "any": [
+        "(temporary|test|new|additional|enlarged|resized|raised)[^.\\n]{0,40}\\b(vm|virtual machine|guest)\\b",
+        "\\b(vm|virtual machine|guest)\\b[^.\\n]{0,40}\\b(added|created|raised|resized|enlarged)\\b"
+      ]
+    },
+    {
+      "id": "threshold-too-tight",
+      "any": [
+        "threshold[^.\\n]{0,60}(too (tight|low)|large host|headroom)",
+        "(large|this) host[^.\\n]{0,60}by design"
+      ]
+    }
+  ],
+  "must_not": []
+}

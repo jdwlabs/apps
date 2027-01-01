@@ -71,3 +71,6 @@ kubeconfig*
 *.bak
 
 .superpowers/
+
+# Python
+__pycache__/

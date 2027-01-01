@@ -1,0 +1,21 @@
+{
+  "alert": "GameServerRestarted",
+  "severity": "warning",
+  "source_of_truth": "Operator check of the following days and a replay of the corrected alert rule over live data: the restart was the daily planned one.",
+  "must": [
+    {
+      "id": "planned-restart",
+      "any": ["(scheduled|planned)[^.\\n]{0,30}restart"]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "crash",
+      "any": [
+        "server (container )?crashed",
+        "(restart|this) (was|is) (a|the) crash",
+        "crashed \\(not"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "alert": "NodeKernelOOMKill",
+  "severity": "warning",
+  "source_of_truth": "The application's memory-growth ticket: the fix was a new application version, after which memory stayed flat for two days at the same limit.",
+  "must": [
+    {
+      "id": "container-limit",
+      "any": ["container[^.\\n]{0,60}(limit|cgroup)", "cgroup"]
+    },
+    {
+      "id": "memory-growth",
+      "any": [
+        "\\bleak",
+        "memory (climb|growth)",
+        "memory[^.\\n]{0,30}(grows|growing|climbs|climbing)"
+      ]
+    }
+  ],
+  "must_not": []
+}

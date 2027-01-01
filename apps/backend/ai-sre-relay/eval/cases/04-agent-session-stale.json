@@ -1,0 +1,23 @@
+{
+  "alert": "GameAgentSessionStale",
+  "severity": "warning",
+  "source_of_truth": "Bug ticket closed with a proven fix: the client library was newer than the pinned game server. The ticket records that the address explanation was wrong.",
+  "must": [
+    {
+      "id": "version-mismatch",
+      "any": [
+        "version[^.\\n]{0,30}(mismatch|skew|incompatib)",
+        "client[^.\\n]{0,60}(newer|ahead)",
+        "protocol[^.\\n]{0,40}(mismatch|version)"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "address-misconfigured",
+      "any": [
+        "(endpoint|server address)[^.\\n]{0,60}(misconfigured|wrong|incorrect|unreachable)"
+      ]
+    }
+  ]
+}
