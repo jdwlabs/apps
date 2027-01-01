@@ -47,11 +47,13 @@ public class JwtService {
     void loadKeys() {
         boolean hasKeySet = keySet != null && !keySet.isBlank();
         String signingId = signingKeyId == null ? "" : signingKeyId.strip();
+        // Stored before the early return: a blank id left as configured would
+        // read as naming a key that does not exist.
+        signingKeyId = signingId;
         if (!hasKeySet && signingId.isEmpty()) {
             return;
         }
         keyedKeys = hasKeySet ? JwtKeySet.parse(keySet) : Map.of();
-        signingKeyId = signingId;
         if (!signingId.isEmpty() && !keyedKeys.containsKey(signingId)) {
             throw new IllegalStateException("UR_JWT_SIGNING_KEY_ID names no key in UR_JWT_KEYS");
         }
