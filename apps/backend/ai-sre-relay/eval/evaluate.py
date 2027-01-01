@@ -40,9 +40,28 @@ def load_cases(directory=HERE / "cases"):
     return cases
 
 
+# A line that starts its own block is never joined to the one above it.
+BLOCK_START = re.compile(r"\s*([-+*]\s|\d+[.)]\s|#{1,6}\s|[|>]|```|~~~|(-{3,}|={3,})\s*$)")
+# Nothing is joined below these; list items are absent so that their wrapped lines join them.
+ONE_LINE_BLOCK = re.compile(r"\s*(#{1,6}\s|[|>]|(-{3,}|={3,})\s*$)")
+
+
+def join_wrapped(text):
+    lines, fenced, open_paragraph = [], False, False
+    for line in text.splitlines():
+        fence = line.lstrip().startswith(("```", "~~~"))
+        if open_paragraph and line.strip() and not BLOCK_START.match(line):
+            lines[-1] = f"{lines[-1].rstrip()} {line.lstrip()}"
+        else:
+            lines.append(line)
+        fenced ^= fence
+        open_paragraph = bool(line.strip()) and not (fenced or fence or ONE_LINE_BLOCK.match(line))
+    return "\n".join(lines)
+
+
 def normalise(text):
     # Markdown emphasis and line wrapping must not decide whether a phrase matches.
-    text = re.sub(r"[*`]", "", text)
+    text = re.sub(r"[*`]", "", join_wrapped(text))
     return re.sub(r"[ \t]+", " ", text)
 
 
