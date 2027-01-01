@@ -244,7 +244,9 @@ The token says who is asking; what they may do is read from the database on
 every request, reads included, as `JwtAuthenticationFilter` does. A caller who
 no longer exists, is not `ACTIVE`, or no longer holds the address the token
 names gets the empty 401. A write repeats the check inside its own transaction,
-holding row locks on the caller so the answer stays true until it commits.
+holding row locks on the caller and the users it changes, taken in id order, so
+the answer stays true until it commits. It waits at most two seconds for a lock
+and then answers 500.
 
 Where this differs from the JVM:
 

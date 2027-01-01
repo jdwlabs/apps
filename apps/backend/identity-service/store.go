@@ -166,7 +166,7 @@ func (s *PostgresStore) PasswordHashByUserID(ctx context.Context, userID int64) 
 func (s *PostgresStore) CreateUser(
 	ctx context.Context, emailAddress, passwordHash string, actorUserID int64,
 ) (User, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (User, error) {
+	return inTransaction(ctx, s.pool, theseUsers(), func(tx pgx.Tx) (User, error) {
 		exists, err := rowExists(ctx, tx, `SELECT 1 FROM auth.users WHERE email_address = $1`, emailAddress)
 		if err != nil {
 			return User{}, err
@@ -200,7 +200,7 @@ func (s *PostgresStore) CreateUser(
 func (s *PostgresStore) UpdateUser(
 	ctx context.Context, userID int64, emailAddress, passwordHash string, actorUserID int64,
 ) (User, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (User, error) {
+	return inTransaction(ctx, s.pool, theseUsers(userID), func(tx pgx.Tx) (User, error) {
 		tag, err := tx.Exec(ctx, `
 			UPDATE auth.users
 			SET email_address = $1, password = $2, modified_by_user_id = $3, modified_time = $4
@@ -228,7 +228,7 @@ func (s *PostgresStore) UpdateUser(
 // foreign key in the auth schema declares ON DELETE CASCADE, so a parent
 // deleted before its children fails the constraint.
 func (s *PostgresStore) DeleteUser(ctx context.Context, userID int64) error {
-	_, err := inTransaction(ctx, s.pool, func(tx pgx.Tx) (User, error) {
+	_, err := inTransaction(ctx, s.pool, theseUsers(userID), func(tx pgx.Tx) (User, error) {
 		// Every profile row, not the first: one profile per user is an
 		// application rule that profile-service enforces with a read before the
 		// insert, and auth.profiles.user_id carries a plain index rather than a
@@ -269,14 +269,15 @@ func (s *PostgresStore) DeleteUser(ctx context.Context, userID int64) error {
 
 // CallerByUserID reads the account behind a request and the roles it holds now.
 func (s *PostgresStore) CallerByUserID(ctx context.Context, userID int64) (Caller, error) {
-	return readCaller(ctx, s.pool, userID, "", "")
+	return readCaller(ctx, s.pool, userID, "")
 }
 
-// readCaller takes the locking clauses of its two reads, so the unlocked read
-// and the one a write makes cannot come to disagree about what a caller holds.
-func readCaller(ctx context.Context, q querier, userID int64, userLock, grantLock string) (Caller, error) {
+// readCaller takes the locking clause for the grants, so the read that admits a
+// request and the one a write makes cannot come to disagree about what a caller
+// holds.
+func readCaller(ctx context.Context, q querier, userID int64, grantLock string) (Caller, error) {
 	var caller Caller
-	err := q.QueryRow(ctx, `SELECT email_address, status FROM auth.users WHERE user_id = $1 `+userLock, userID).
+	err := q.QueryRow(ctx, `SELECT email_address, status FROM auth.users WHERE user_id = $1`, userID).
 		Scan(&caller.EmailAddress, &caller.Status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Caller{}, ErrUserNotFound
@@ -307,19 +308,55 @@ func readGrants(ctx context.Context, q querier, userID int64, lock string) ([]Gr
 	return grants, nil
 }
 
+// lockTimeout bounds how long a write waits for a row. Every waiter keeps one of
+// the few pooled connections that sign-in also needs. A healthy write holds its
+// locks for milliseconds, and this stays above the server's one second deadlock
+// detection.
+const lockTimeout = "2s"
+
+// affectedUsers names the users a write changes besides the caller.
+type affectedUsers func(ctx context.Context, q querier) ([]int64, error)
+
+func theseUsers(userIDs ...int64) affectedUsers {
+	return func(context.Context, querier) ([]int64, error) { return userIDs, nil }
+}
+
+func holdersOf(roleID int64) affectedUsers {
+	return func(ctx context.Context, q querier) ([]int64, error) {
+		rows, err := q.Query(ctx, `SELECT user_id FROM auth.users_roles WHERE role_id = $1`, roleID)
+		if err != nil {
+			return nil, fmt.Errorf("read holders of role %d: %w", roleID, err)
+		}
+		return scanIDs(rows)
+	}
+}
+
 // holdCaller makes a write repeat the caller's check in its own transaction and
 // keep the answer true until it commits: a revocation or a delete of the caller
 // that got in first is seen, and a later one waits.
 //
-// The user row is locked against other writers, which also puts one caller's
-// writes in a queue: two of them sharing the row and then updating it would
-// deadlock. The grant rows only need to stay, so they are shared.
-func holdCaller(ctx context.Context, tx pgx.Tx) error {
+// The caller's user row and those of the users the write changes are locked
+// together in id order, so two writes that cross queue rather than deadlock.
+// The grant rows only need to stay, so they are shared.
+func holdCaller(ctx context.Context, tx pgx.Tx, affected affectedUsers) error {
 	guard, guarded := guardFrom(ctx)
 	if !guarded {
 		return nil
 	}
-	caller, err := readCaller(ctx, tx, *guard.principal.UserID, "FOR NO KEY UPDATE", "FOR SHARE OF ur")
+	callerID := *guard.principal.UserID
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, lockTimeout); err != nil {
+		return fmt.Errorf("set lock timeout: %w", err)
+	}
+	userIDs, err := affected(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`SELECT 1 FROM auth.users WHERE user_id = ANY($1) ORDER BY user_id FOR NO KEY UPDATE`,
+		append([]int64{callerID}, userIDs...)); err != nil {
+		return fmt.Errorf("lock users: %w", err)
+	}
+	caller, err := readCaller(ctx, tx, callerID, "FOR SHARE OF ur")
 	if errors.Is(err, ErrUserNotFound) {
 		return errCallerUnknown
 	}
@@ -332,7 +369,7 @@ func holdCaller(ctx context.Context, tx pgx.Tx) error {
 func (s *PostgresStore) GrantRolesToUser(
 	ctx context.Context, userID int64, roleIDs []int64, actorUserID int64,
 ) (User, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (User, error) {
+	return inTransaction(ctx, s.pool, theseUsers(userID), func(tx pgx.Tx) (User, error) {
 		if err := requireUsers(ctx, tx, []int64{userID}); err != nil {
 			return User{}, err
 		}
@@ -349,7 +386,7 @@ func (s *PostgresStore) GrantRolesToUser(
 func (s *PostgresStore) RevokeRolesFromUser(
 	ctx context.Context, userID int64, roleIDs []int64, _ int64,
 ) (User, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (User, error) {
+	return inTransaction(ctx, s.pool, theseUsers(userID), func(tx pgx.Tx) (User, error) {
 		if err := requireUsers(ctx, tx, []int64{userID}); err != nil {
 			return User{}, err
 		}
@@ -391,7 +428,7 @@ func (s *PostgresStore) RoleByName(ctx context.Context, name string) (Role, erro
 func (s *PostgresStore) CreateRole(
 	ctx context.Context, name, description string, actorUserID int64,
 ) (Role, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (Role, error) {
+	return inTransaction(ctx, s.pool, theseUsers(), func(tx pgx.Tx) (Role, error) {
 		exists, err := rowExists(ctx, tx, `SELECT 1 FROM auth.roles WHERE role_name = $1`, name)
 		if err != nil {
 			return Role{}, err
@@ -422,7 +459,7 @@ func (s *PostgresStore) CreateRole(
 func (s *PostgresStore) UpdateRole(
 	ctx context.Context, roleID int64, name, description string, actorUserID int64,
 ) (Role, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (Role, error) {
+	return inTransaction(ctx, s.pool, theseUsers(), func(tx pgx.Tx) (Role, error) {
 		tag, err := tx.Exec(ctx, `
 			UPDATE auth.roles
 			SET role_name = $1, role_description = $2, modified_by_user_id = $3, modified_time = $4
@@ -443,7 +480,7 @@ func (s *PostgresStore) UpdateRole(
 // DeleteRole clears the grants first: auth.users_roles references auth.roles
 // with no cascade, so the order is what makes the delete possible at all.
 func (s *PostgresStore) DeleteRole(ctx context.Context, roleID int64) error {
-	_, err := inTransaction(ctx, s.pool, func(tx pgx.Tx) (Role, error) {
+	_, err := inTransaction(ctx, s.pool, holdersOf(roleID), func(tx pgx.Tx) (Role, error) {
 		for _, statement := range []string{
 			`DELETE FROM auth.users_roles WHERE role_id = $1`,
 			`DELETE FROM auth.roles WHERE role_id = $1`,
@@ -460,7 +497,7 @@ func (s *PostgresStore) DeleteRole(ctx context.Context, roleID int64) error {
 func (s *PostgresStore) GrantUsersToRole(
 	ctx context.Context, roleID int64, userIDs []int64, actorUserID int64,
 ) (Role, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (Role, error) {
+	return inTransaction(ctx, s.pool, theseUsers(userIDs...), func(tx pgx.Tx) (Role, error) {
 		if err := requireRoles(ctx, tx, []int64{roleID}); err != nil {
 			return Role{}, err
 		}
@@ -477,7 +514,7 @@ func (s *PostgresStore) GrantUsersToRole(
 func (s *PostgresStore) RevokeUsersFromRole(
 	ctx context.Context, roleID int64, userIDs []int64, _ int64,
 ) (Role, error) {
-	return inTransaction(ctx, s.pool, func(tx pgx.Tx) (Role, error) {
+	return inTransaction(ctx, s.pool, theseUsers(userIDs...), func(tx pgx.Tx) (Role, error) {
 		if err := requireRoles(ctx, tx, []int64{roleID}); err != nil {
 			return Role{}, err
 		}
@@ -524,7 +561,9 @@ func grantUsers(ctx context.Context, q querier, roleID int64, userIDs []int64, a
 // request carries one, rolling back on any error. The
 // rollback after a commit is a no-op, which is why it can be deferred
 // unconditionally.
-func inTransaction[T any](ctx context.Context, pool *pgxpool.Pool, body func(pgx.Tx) (T, error)) (T, error) {
+func inTransaction[T any](
+	ctx context.Context, pool *pgxpool.Pool, affected affectedUsers, body func(pgx.Tx) (T, error),
+) (T, error) {
 	var zero T
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -539,7 +578,7 @@ func inTransaction[T any](ctx context.Context, pool *pgxpool.Pool, body func(pgx
 		}
 	}()
 
-	if err := holdCaller(ctx, tx); err != nil {
+	if err := holdCaller(ctx, tx, affected); err != nil {
 		return zero, err
 	}
 
