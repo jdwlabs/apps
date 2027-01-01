@@ -126,7 +126,7 @@ system tokens at runtime CSS variables (`--primary-500`, `--accent-500`,
 pairs), so user-supplied colors keep working without a rebuild.
 
 Custom tonal palettes (blue-slate, user-custom defaults) are generated with
-`ng generate @angular/material:theme-color` from the seed colors recorded
+`pnpm nx g @angular/material:theme-color` from the seed colors recorded
 above each map — see `styles/_custom-palettes.scss`. Change the seed and
 regenerate rather than hand-editing tone values.
 
