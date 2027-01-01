@@ -81,7 +81,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<String> handle(HttpMessageNotReadableException ex) {
-        log.warn(ex.toString());
+        // Only the type: the parser's message can repeat a value from the body.
+        log.warn("Unreadable request body: {}", ex.getMostSpecificCause().getClass().getSimpleName());
         String errorMessage = "Request body is invalid. Please check the format and try again.";
         return plainText(HttpStatus.BAD_REQUEST, errorMessage);
     }
