@@ -152,6 +152,10 @@ func registerRoutes(router *http.ServeMux, envGetter envGetter) {
 	router.HandleFunc("GET /", tracedRoute("GET /", rootHandler))
 	router.HandleFunc("GET /health", tracedRoute("GET /health", healthHandler))
 	router.HandleFunc("GET /version", tracedRoute("GET /version", versionHandler(envGetter)))
+	// The rollout wait polls this path on every service. Without a route of its own
+	// it would fall through to the greeting and answer 200 with no version in it.
+	router.HandleFunc("GET /actuator/info", tracedRoute("GET /actuator/info",
+		servicehttp.BuildInfo(envGetter.getEnvOrDefault("SD_VERSION", "")).ServeHTTP))
 	router.HandleFunc("GET /api/remotes", tracedRoute("GET /api/remotes", remotesHandler))
 	router.HandleFunc("GET /api/micro-frontends", tracedRoute("GET /api/micro-frontends", microFrontendsHandler))
 }
