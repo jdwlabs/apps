@@ -15,7 +15,7 @@ info:
     handlers build and consume. Every status and media type below was
     transcribed from the handler bodies and the `GlobalExceptionHandler`.
     `docs/contracts/README.md` lists every deviation from the served document
-    and why it is there, and `scripts/check-contract-drift.mjs` fails the build
+    and why it is there, and `apps/backend/usersrole/scripts/check-contract-drift.mjs` fails the build
     when a deviation appears that is not on that list.
 
     This service authorizes from the verified token minted by `identity-service`

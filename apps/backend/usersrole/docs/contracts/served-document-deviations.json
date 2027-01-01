@@ -1,5 +1,5 @@
 {
-  "$comment": "The pinned contract for what the frozen documents say and the served springdoc document cannot show. Every one of the 33 operations has an entry: `errorStatuses` pins the error contract, which springdoc never emits and so cannot be diffed; the other fields record the ways a frozen operation deliberately differs from the served one. check-contract-drift.mjs fails on any difference this file does not account for, on any entry that no longer applies, and on any entry that asserts nothing. Keep it in step with README.md.",
+  "$comment": "The pinned contract for what the frozen documents say and the served springdoc document cannot show. Every one of the 33 operations has an entry: `errorStatuses` pins the error contract, which springdoc never emits and so cannot be diffed; the other fields record the ways a frozen operation deliberately differs from the served one. check-contract-drift.mjs fails on any difference this file does not account for, on any entry that no longer applies, and on any entry that asserts nothing. Keep it in step with docs/contracts/README.md.",
   "servedDocument": {
     "path": "/openapi/api-docs",
     "producedBy": "gradle test --tests com.jdw.usersrole.contracts.ServedOpenApiDocumentDumpTests",

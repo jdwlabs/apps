@@ -29,13 +29,17 @@
       "inputs": [
         "default",
         "^default",
+        "{workspaceRoot}/docs/contracts/*.yaml",
         "{workspaceRoot}/package.json",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "redocly lint --config {projectRoot}/docs/contracts/redocly.yaml"
+        "command": "redocly lint --config docs/contracts/redocly.yaml"
       }
+    },
+    "test": {
+      "inputs": ["...", "{workspaceRoot}/docs/contracts/*.openapi.yaml"]
     },
     "contract-extract": {
       "executor": "nx:run-commands",
@@ -49,6 +53,7 @@
     "check-contracts": {
       "executor": "nx:run-commands",
       "dependsOn": ["contract-extract"],
+      "inputs": ["...", "{workspaceRoot}/docs/contracts/*.openapi.yaml"],
       "options": {
         "cwd": "{workspaceRoot}",
         "command": "node {projectRoot}/scripts/check-contract-drift.mjs"
