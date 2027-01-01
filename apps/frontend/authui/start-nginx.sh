@@ -23,5 +23,5 @@ done
 # Log before nginx starts
 echo "$(date '+%Y/%m/%d %H:%M:%S') [notice] Starting nginx"
 
-# Start nginx
-nginx -g 'daemon off;'
+# exec, so that nginx receives the container's stop signal
+exec nginx -g 'daemon off;'
