@@ -75,3 +75,30 @@ func TestConfigFromEnvironment(t *testing.T) {
 		t.Errorf("overrides: %+v", got)
 	}
 }
+
+// Go's server answers "OPTIONS *" itself unless told not to, so only a real
+// server shows what a caller gets.
+func TestTheServerRefusesOptionsStar(t *testing.T) {
+	handler, err := newHandler("1.2.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(handler)
+	server.Config = newServer(Config{}, handler)
+	server.Start()
+	defer server.Close()
+
+	request, err := http.NewRequest(http.MethodOptions, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.URL.Path = "*"
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status %d, want 401", response.StatusCode)
+	}
+}
