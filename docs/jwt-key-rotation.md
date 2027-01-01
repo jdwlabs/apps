@@ -18,8 +18,24 @@ it, so an old and a new key can both be accepted while old tokens expire.
   as `2027-01` works. Never reuse one for a different secret.
 - A secret is standard base64 of at least 32 bytes. The decoded length picks the
   algorithm: 32 to 47 bytes HS256, 48 to 63 HS384, 64 or more HS512.
-- A service refuses to start on a key set or signing id it cannot use. Settings
-  are read at start, so a change takes effect only when the pods restart.
+- A service refuses to start on a key set or signing id it cannot use, or on one
+  secret under two names (two kids, or a kid and the unkeyed secret): retiring
+  one name would leave the secret accepted. The rotation never needs that.
+- Settings are read at start, so a change takes effect only when the pods
+  restart. `usersrole` starts with no key at all, and then signs nobody in.
+
+## What each pod reports
+
+Every service logs one line at start, with key ids and never key material:
+
+```text
+jwt keys: accepts unnamed key, 2027-01; signs with 2027-01
+```
+
+"Unnamed key" is `UR_JWT_SECRET_KEY`. `unnamed key only` means the pod read no
+named key, whether `UR_JWT_KEYS` is missing, blank or misspelled; it is healthy
+all the same. `profile-service` ends `signs nothing`. To check a step, read this
+line from every pod of all three services and compare what each accepts.
 
 ## Before the first rotation
 
@@ -38,15 +54,23 @@ starting the next.
    store (`openssl rand -base64 64 | tr -d '\n'`). Keep the value out of
    terminals, shell history, tickets and chat. Add it to `UR_JWT_KEYS` for all
    three services, leaving `UR_JWT_SIGNING_KEY_ID` alone. Confirm every pod
-   restarted and is healthy.
+   restarted, is healthy and logs the new kid as accepted. Do not go on until
+   all of them list the same keys.
 2. **Cut over.** Set `UR_JWT_SIGNING_KEY_ID` to the new kid on `usersrole` and
-   `identity-service`. Sign in and check that the new token's header carries the
+   `identity-service`. Confirm their pods log `signs with` the new kid, then
+   sign in and check that the new token's header carries the
    kid and that each service accepts it.
 3. **Wait** for the longest token lifetime (`UR_JWT_EXPIRATION_TIME_MS`,
    2 hours by default), counted from when the last minting pod restarted.
 4. **Retire.** On the first rotation, remove `UR_JWT_SECRET_KEY` from all three
-   services. Afterwards, remove the old entry from `UR_JWT_KEYS`. Confirm every
-   pod restarted: a token signed with the retired key is now refused.
+   services. Remove every reference to the stored secret first and the stored
+   property only afterwards: a reference to a missing property fails the whole
+   secret sync, which leaves the old Kubernetes Secret, and the old key, in
+   place. On later rotations, remove the old entry from `UR_JWT_KEYS`. Confirm
+   every pod of all three services restarted and that its line no longer lists
+   the retired key (`unnamed key` or the old kid). A pod accepts only the keys
+   on that line, so this is what proves a token signed with the old key is
+   refused. Trying an old token proves nothing: after the wait it has expired.
 
 ## Roll back
 

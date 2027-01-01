@@ -85,6 +85,11 @@ func newTokenAuth(config Config) (*auth.Verifier, *minter, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	signsWith := config.SigningKeyID
+	if signsWith == "" {
+		signsWith = "unnamed key"
+	}
+	slog.Info("jwt keys: accepts " + verifier.AcceptedKeys() + "; signs with " + signsWith)
 	return verifier, tokens, nil
 }
 

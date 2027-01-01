@@ -6,21 +6,27 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -30,6 +36,7 @@ import static org.mockito.Mockito.when;
 
 @Tag("fast")
 @Tag("unit")
+@ExtendWith(OutputCaptureExtension.class)
 class JwtKeyRotationTests {
     private static final String UNKEYED = "bXl0dGVzdHNlY3JldGtleWZvcmpzb253d2VidG9rZW4xMjM0NTY3ODkwIC1uCg==";
     private static final String OLD = secretOf(48);
@@ -90,6 +97,56 @@ class JwtKeyRotationTests {
         return String.join(".", parts);
     }
 
+    /** A token whose signature is good for the header exactly as written. */
+    private static String signedWithHeader(String json, String secret) {
+        String signed = withHeader(json);
+        signed = signed.substring(0, signed.lastIndexOf('.'));
+        try {
+            Mac mac = Mac.getInstance(key(secret).getAlgorithm());
+            mac.init(key(secret));
+            return signed + "." + Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(mac.doFinal(signed.getBytes(StandardCharsets.US_ASCII)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Arguments kidNamingNoKey(String name, String kidJson) {
+        return Arguments.of(name, UNKEYED, "",
+                signedWithHeader("{\"alg\":\"HS256\",\"kid\":" + kidJson + "}", UNKEYED));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "UNKEYED | false | false | unnamed key only | unnamed key",
+            "UNKEYED | true  | false | unnamed key, a, b | unnamed key",
+            "UNKEYED | true  | true  | unnamed key, a, b | b",
+            "NONE    | true  | true  | a, b | b",
+            "NONE    | false | false | no key | no key"})
+    void boot_shouldLogTheKeyIdsAndNothingElse(String unkeyed, boolean named, boolean signsNamed,
+                                               String accepted, String signsWith, CapturedOutput output) {
+        service(unkeyed.equals("NONE") ? "" : UNKEYED,
+                named ? keys(entry("b", NEW), entry("a", OLD)) : "", signsNamed ? "b" : "");
+
+        assertThat(output).contains("jwt keys: accepts " + accepted + "; signs with " + signsWith)
+                .doesNotContain(UNKEYED.substring(0, 8), NEW.substring(0, 8), OLD.substring(0, 8));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("sharedSecrets")
+    void boot_shouldRefuseOneSecretUnderTwoNames(String names, String unkeyed, String keySet) {
+        assertThatThrownBy(() -> service(unkeyed, keySet, "a"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(names)
+                .hasMessageNotContaining(NEW.substring(0, 8));
+    }
+
+    private static Stream<Arguments> sharedSecrets() {
+        return Stream.of(
+                Arguments.of("kid a holds the same secret as the unnamed key", NEW, keys(entry("a", NEW))),
+                Arguments.of("kids a and b hold the same secret", UNKEYED, keys(entry("a", NEW), entry("b", NEW))));
+    }
+
     @Test
     void generateToken_shouldWriteNoKidUntilASigningKeyIsNamed() {
         assertEquals("{\"alg\":\"HS256\"}", header(mint(service(UNKEYED, "", ""))));
@@ -130,7 +187,7 @@ class JwtKeyRotationTests {
 
     @Test
     void generateToken_keyedFixtureForTheGoSide() {
-        String token = mint(service(UNKEYED, keys(entry("parity-1", UNKEYED)), "parity-1"));
+        String token = mint(service("", keys(entry("parity-1", UNKEYED)), "parity-1"));
 
         System.out.println("parity_test keyed JVM token: " + token);
         assertThat(header(token)).contains("\"kid\":\"parity-1\"");
@@ -138,12 +195,7 @@ class JwtKeyRotationTests {
 
     @Test
     void extractAllClaims_shouldReadANullKidAsAnAbsentOne() throws Exception {
-        String signed = withHeader("{\"alg\":\"HS256\",\"kid\":null}");
-        signed = signed.substring(0, signed.lastIndexOf('.'));
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(key(UNKEYED));
-        String token = signed + "." + Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(mac.doFinal(signed.getBytes(StandardCharsets.US_ASCII)));
+        String token = signedWithHeader("{\"alg\":\"HS256\",\"kid\":null}", UNKEYED);
 
         assertEquals("parity@jdw.com", service(UNKEYED, "", "").extractEmailAddress(token));
     }
@@ -156,8 +208,14 @@ class JwtKeyRotationTests {
                         Jwts.builder().header().keyId("nope").and().subject("a").signWith(key(NEW)).compact()),
                 Arguments.of("unknown kid under the unkeyed secret", UNKEYED, "",
                         Jwts.builder().header().keyId("nope").and().subject("a").signWith(key(UNKEYED)).compact()),
-                Arguments.of("empty kid", UNKEYED, both, withHeader("{\"alg\":\"HS256\",\"kid\":\"\"}")),
-                Arguments.of("numeric kid", UNKEYED, both, withHeader("{\"alg\":\"HS256\",\"kid\":1}")),
+                kidNamingNoKey("empty kid", "\"\""),
+                kidNamingNoKey("blank kid", "\"  \""),
+                kidNamingNoKey("tab kid", "\"\\t\""),
+                kidNamingNoKey("empty array kid", "[]"),
+                kidNamingNoKey("empty object kid", "{}"),
+                kidNamingNoKey("numeric kid", "1"),
+                Arguments.of("padded kid", UNKEYED, both,
+                        signedWithHeader("{\"alg\":\"HS384\",\"kid\":\" old\"}", OLD)),
                 Arguments.of("no kid and no unkeyed secret", "", current,
                         Jwts.builder().subject("a").signWith(key(NEW)).compact()),
                 Arguments.of("keyed secret without its kid", UNKEYED, both,

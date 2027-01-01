@@ -70,11 +70,9 @@ import static org.mockito.Mockito.when;
 @Tag("integration")
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        // The default in application.yaml, `default-secret-key`, is not valid
-        // base64 and only stands in until an environment supplies the real one.
-        // A minted-token test needs a signing key that decodes; the value mirrors
-        // JwtGoParityTests.PARITY_SECRET, a checked-in test fixture, not a
-        // credential.
+        // application.yaml supplies no signing key and a minted-token test needs
+        // one; the value mirrors JwtGoParityTests.PARITY_SECRET, a checked-in test
+        // fixture, not a credential.
         // Sign-up is opened so the registration reaches the store and its failure
         // shape can be measured; PublicSignUpDefaultTests covers the closed default.
         properties = {

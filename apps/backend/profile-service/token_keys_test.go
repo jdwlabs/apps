@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"libs/backend/shared/auth/authtest"
@@ -31,5 +34,24 @@ func TestATokenUnderAConfiguredKeyIsAccepted(t *testing.T) {
 
 	if _, err := verifier.Verify(token); err != nil {
 		t.Errorf("Verify: %v", err)
+	}
+}
+
+func TestTheKeyIdsAcceptedAreLoggedAtStart(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	_, err := newVerifier(Config{SecretKeyBase64: paritySecret, AllowAnyIssuerAndAudience: true})
+
+	if err != nil {
+		t.Fatalf("newVerifier: %v", err)
+	}
+	if want := "jwt keys: accepts unnamed key only; signs nothing"; !strings.Contains(logged.String(), want) {
+		t.Errorf("logged %q, want %q", logged.String(), want)
+	}
+	if strings.Contains(logged.String(), paritySecret[:8]) {
+		t.Errorf("the log holds key material: %q", logged.String())
 	}
 }

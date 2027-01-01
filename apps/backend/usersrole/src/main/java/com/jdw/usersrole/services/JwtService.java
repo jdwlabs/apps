@@ -4,6 +4,7 @@ import com.jdw.usersrole.metrics.ExecutionTimeLogger;
 import com.jdw.usersrole.models.SecurityUser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Header;
+import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.UnsupportedJwtException;
@@ -15,11 +16,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.SecretKey;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -27,6 +35,8 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class JwtService {
+    private static final JsonMapper HEADER_MAPPER = JsonMapper.builder().build();
+
     @Value("${app.jwt.expiration-time-ms}")
     private String jwtExpirationTimeMs;
     @Value("${app.jwt.secret-key}")
@@ -51,6 +61,7 @@ public class JwtService {
         // read as naming a key that does not exist.
         signingKeyId = signingId;
         if (!hasKeySet && signingId.isEmpty()) {
+            logKeys();
             return;
         }
         keyedKeys = hasKeySet ? JwtKeySet.parse(keySet) : Map.of();
@@ -60,10 +71,40 @@ public class JwtService {
         boolean hasUnkeyed = secretKey != null && !secretKey.isEmpty();
         if (hasUnkeyed) {
             requireUsableUnkeyedSecret();
+            requireNoKeyedCopyOfTheUnkeyedSecret();
         } else if (signingId.isEmpty()) {
             throw new IllegalStateException(
                     "UR_JWT_SIGNING_KEY_ID is unset and there is no UR_JWT_SECRET_KEY to fall back to");
         }
+        logKeys();
+    }
+
+    // Under two names, retiring one would leave the secret accepted.
+    private void requireNoKeyedCopyOfTheUnkeyedSecret() {
+        byte[] unkeyed = unkeyedKey().getEncoded();
+        keyedKeys.forEach((id, key) -> {
+            if (Arrays.equals(unkeyed, key.getEncoded())) {
+                throw new IllegalStateException(
+                        "UR_JWT_KEYS kid " + id + " holds the same secret as the unnamed key");
+            }
+        });
+    }
+
+    /** Ids only, worded as the Go services word it so the lines can be compared. */
+    private void logKeys() {
+        boolean hasUnkeyed = secretKey != null && !secretKey.isEmpty();
+        List<String> ids = new ArrayList<>(new TreeSet<>(keyedKeys.keySet()));
+        String accepted;
+        if (ids.isEmpty()) {
+            accepted = hasUnkeyed ? "unnamed key only" : "no key";
+        } else {
+            if (hasUnkeyed) {
+                ids.add(0, "unnamed key");
+            }
+            accepted = String.join(", ", ids);
+        }
+        String signsWith = mintsKeyed() ? signingKeyId : hasUnkeyed ? "unnamed key" : "no key";
+        log.info("jwt keys: accepts {}; signs with {}", accepted, signsWith);
     }
 
     public String getEmailAddress(String authorizationHeader) {
@@ -136,12 +177,31 @@ public class JwtService {
 
     protected Claims extractAllClaims(String jwtToken) throws JwtException {
         log.debug("Extracting all claims with: jwtToken={}", jwtToken);
-        return Jwts
+        Jws<Claims> jws = Jwts
                 .parser()
                 .keyLocator(this::verificationKey)
                 .build()
-                .parseSignedClaims(jwtToken)
-                .getPayload();
+                .parseSignedClaims(jwtToken);
+        requireKidAsWritten(jwtToken, jws.getHeader());
+        return jws.getPayload();
+    }
+
+    /**
+     * jjwt drops a blank header value, so the header it hands out reads as
+     * having no kid and selects the unnamed key, which the token did not ask for.
+     */
+    private void requireKidAsWritten(String jwtToken, Header header) {
+        JsonNode kid;
+        try {
+            kid = HEADER_MAPPER
+                    .readTree(Decoders.BASE64URL.decode(jwtToken.substring(0, jwtToken.indexOf('.'))))
+                    .get("kid");
+        } catch (JacksonException e) {
+            throw new UnsupportedJwtException("Token header is not plain JSON");
+        }
+        if (kid != null && !kid.isNull() && !(kid.isString() && kid.stringValue().equals(header.get("kid")))) {
+            throw new UnsupportedJwtException("No configured key for the token's key id");
+        }
     }
 
     protected SecretKey getSignInKey() {

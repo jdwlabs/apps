@@ -260,3 +260,32 @@ func TestAKeyedTokenMintedByTheJvmVerifiesHere(t *testing.T) {
 		t.Errorf("Subject = %q, want parity@jdw.com", p.Subject)
 	}
 }
+
+func TestOneSecretUnderTwoNamesIsRefusedNamingOnlyTheIds(t *testing.T) {
+	shared := bandSecret(64)
+	for want, set := range map[string]struct{ secret, keys string }{
+		"kid a holds the same secret as the unnamed key": {shared, keySet(keyEntry("a", shared))},
+		"kids a and b hold the same secret":              {paritySecret, keySet(keyEntry("a", shared), keyEntry("b", shared))},
+	} {
+		_, err := auth.NewKeySet(set.secret, set.keys)
+
+		if !errors.Is(err, auth.ErrInvalidKeySet) || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		} else if strings.Contains(err.Error(), shared[:8]) {
+			t.Errorf("the error quotes the configuration: %v", err)
+		}
+	}
+}
+
+func TestAcceptedKeysAreNamedByIdInAFixedOrder(t *testing.T) {
+	named := keySet(keyEntry("b", bandSecret(64)), keyEntry("a", bandSecret(48)))
+	for want, set := range map[string]struct{ secret, keys string }{
+		"unnamed key only":  {paritySecret, ""},
+		"unnamed key, a, b": {paritySecret, named},
+		"a, b":              {"", named},
+	} {
+		if got := keyedVerifier(t, set.secret, set.keys).AcceptedKeys(); got != want {
+			t.Errorf("AcceptedKeys() = %q, want %q", got, want)
+		}
+	}
+}
