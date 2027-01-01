@@ -47,6 +47,42 @@
       "matchDepTypes": ["pnpm-workspace.overrides"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "description": "A new Go minor is a language step, not a patch of the current line. Renovate otherwise folds patch and minor into one bump to latest, which would hide the patch this repo actually wants on its own.",
+      "matchDatasources": ["golang-version"],
+      "matchDepTypes": ["toolchain"],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "CI installs Go from go.work, and servicediscovery names the same toolchain for builds outside the workspace. Those two pins have to move in one pull request or the workspace and the module disagree.",
+      "matchDatasources": ["golang-version"],
+      "matchDepTypes": ["toolchain"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "go toolchain",
+      "groupSlug": "go-toolchain"
+    },
+    {
+      "description": "The shared preset batches every non-major into one weekly pull request. A Go minor in that batch would land with the patch of the current line, so it gets a pull request of its own.",
+      "matchDatasources": ["golang-version"],
+      "matchDepTypes": ["toolchain"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "go toolchain minor",
+      "groupSlug": "go-toolchain-minor"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The gomod manager only reads go.mod, so the toolchain line CI installs from would otherwise never move.",
+      "managerFilePatterns": ["/^go\\.work$/"],
+      "matchStrings": [
+        "(?:^|\\n)toolchain go(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "go",
+      "depTypeTemplate": "toolchain",
+      "datasourceTemplate": "golang-version",
+      "versioningTemplate": "semver"
     }
   ]
 }
