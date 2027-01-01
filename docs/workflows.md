@@ -120,6 +120,29 @@ versions tagged with no image behind them. `deliver` and `dispatch-e2e` gate on
 the `released` output, so "nothing to release" and "detection broke" stay
 distinguishable. Partial failures: [release-recovery.md](release-recovery.md).
 
+### After a Go toolchain update
+
+`go.work` lives at the workspace root. No `project.json` puts that file under a
+project root, and `nx.json` `release.projects` versions only the named apps, so
+a commit that changes only `go.work` matches no project and `nx release` tags
+nothing. `namedInputs.sharedGlobals` lists `go.work`, which makes every project
+affected for lint, test and build; that is not a release.
+
+CI still compiles every Go service with the toolchain named in `go.work`
+(`go-version-file: go.work`). Images already published keep the previous
+compiler until each service is released.
+
+`nx release` runs with `conventionalCommits: true`, which versions a project
+for `feat` and `fix` commits that touch that project's files. Renovate lands
+the toolchain bump as `chore(deps)`, which does not bump a version. There is
+no automatic release of the services after that merge.
+
+The manual step that exists today is a follow-up `fix(<service>):` commit that
+touches the service, so the next push to `main` lets `nx release` tag it.
+The 1.26.12 bump released `servicediscovery` only after its `go.mod` changed
+under such a `fix` commit. Repeat that for each service that must ship the new
+standard library. Do not run `nx release` locally except with `--dry-run`.
+
 ### The git tag is the only record of a version
 
 Nothing in the working tree carries a released version. `nx release` runs with
