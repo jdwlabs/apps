@@ -29,6 +29,17 @@
         "race": true
       }
     },
+    "eval": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}/eval",
+        "commands": [
+          "python3 -B evaluate.py replay",
+          "python3 -B -m unittest -q"
+        ],
+        "parallel": false
+      }
+    },
     "lint": {
       "executor": "@nx-go/nx-go:lint"
     },
