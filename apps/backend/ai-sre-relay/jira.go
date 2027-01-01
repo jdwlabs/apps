@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -944,9 +945,61 @@ func adfDoc(text string) map[string]any {
 		"version": 1,
 		"content": []any{map[string]any{
 			"type":    "paragraph",
-			"content": []any{map[string]any{"type": "text", "text": text}},
+			"content": []any{map[string]any{"type": "text", "text": plainLinks(text)}},
 		}},
 	}
+}
+
+// An address as Jira links it: any scheme with "//", a mail address, or "//"
+// with a host. Blanks include the no-break space, which Jira may trim too.
+const (
+	wikiAddress = `(?:[a-z][a-z0-9+.-]*://|mailto:|//[a-z0-9])`
+	wikiBlanks  = `[\t \x{a0}]*`
+)
+
+var (
+	barBeforeAddress = regexp.MustCompile(`(?i)` + wikiBlanks + `\|` + wikiBlanks + `(` + wikiAddress + `)`)
+	barAfterAddress  = regexp.MustCompile(`(?i)((?:^|[\s\x{a0}\[(|])` + wikiAddress + `[^\s\x{a0}|]*)` + wikiBlanks + `\|` + wikiBlanks)
+)
+
+// plainLinks keeps a ticket's text from becoming a link whose visible words
+// hide where it goes. Jira still reads wiki markup out of plain text when it
+// renders a ticket as HTML: "[words|address]" and "address|address" both show
+// the first part and open the second. A space after the bracket and around a
+// bar next to an address prevents that and leaves the address readable.
+func plainLinks(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if !strings.Contains(line, "|") {
+			continue
+		}
+		line = spaceWikiBrackets(line)
+		line = barBeforeAddress.ReplaceAllString(line, " | $1")
+		lines[i] = barAfterAddress.ReplaceAllString(line, "$1 | ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// spaceWikiBrackets puts a space after every "[" that has a bar before the next
+// "]". It reads from the end, so a long run of brackets costs one pass.
+func spaceWikiBrackets(line string) string {
+	out := make([]byte, 0, len(line)+8)
+	closed, bar := false, false
+	for i := len(line) - 1; i >= 0; i-- {
+		switch line[i] {
+		case ']':
+			closed, bar = true, false
+		case '|':
+			bar = true
+		case '[':
+			if closed && bar && line[i+1] != ' ' {
+				out = append(out, ' ')
+			}
+		}
+		out = append(out, line[i])
+	}
+	slices.Reverse(out)
+	return string(out)
 }
 
 // adfTenant is a one-line paragraph naming the tenant in its brand color.
