@@ -97,6 +97,11 @@ class JwtKeyRotationTests {
     }
 
     @Test
+    void generateToken_shouldReadABlankSigningKeyIdAsUnset() {
+        assertEquals("{\"alg\":\"HS256\"}", header(mint(service(UNKEYED, "", " \n"))));
+    }
+
+    @Test
     void generateToken_shouldStampTheSigningKeyIdAndUseItsAlgorithm() {
         String token = mint(service(UNKEYED, keys(entry("new", NEW)), "new\n"));
 
