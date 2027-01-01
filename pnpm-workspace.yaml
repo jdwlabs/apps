@@ -34,13 +34,25 @@ overrides:
   '@redocly/openapi-core>js-yaml': '^4.3.2'
   'launch-editor@<2.14.1': '^2.14.1'
   'lodash@<4.18.0': '^4.18.1'
+  # The 9 line has no patched release; this parent calls only minimatch(path, pattern).
+  # Drop when it asks for minimatch 11.0.25 or later.
+  'fork-ts-checker-webpack-plugin>minimatch': '^11.0.25'
+  # nx pins minimatch exactly, below the patched release.
+  # Drop when nx asks for minimatch 11.0.25 or later.
+  'minimatch@>=11.0.0 <11.0.25': '^11.0.25'
   'piscina@<5.2.0': '^5.2.0'
   'postcss@<8.5.18': '^8.5.18'
   'qs@<6.15.2': '^6.15.2'
   # svgo 4 requires css-select 6, whose domutils 3 line has no patched release.
   # Drop when svgo asks for css-select 7.
   'svgo>css-select': '^7.0.0'
+  # svgo 4 asks for css-what 7, which has no patched release.
+  # Drop when svgo asks for css-what 8.
+  'svgo>css-what': '^8.1.0'
   'systeminformation@<5.31.6': '^5.31.6'
+  # @angular-devkit/build-angular pins terser exactly, below the patched release.
+  # Drop when build-angular asks for terser 5.51.3 or later.
+  'terser@>=5.0.0 <5.51.3': '^5.51.3'
   'tmp@<0.2.6': '^0.2.7'
   'undici@<6.27.0': '^8.0.0'
   'undici@7': '^8.9.0'
