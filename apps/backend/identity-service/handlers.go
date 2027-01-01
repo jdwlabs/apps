@@ -200,7 +200,7 @@ func (h *handlers) refuseCredentials(w http.ResponseWriter, r *http.Request, ema
 // created by the hard-coded requester id rather than by the caller, who has no
 // identity yet.
 func (h *handlers) registerUser(w http.ResponseWriter, r *http.Request) {
-	request, ok := decode[UserRequest](w, r)
+	request, ok := decode[NewUserRequest](w, r)
 	if !ok {
 		return
 	}
@@ -211,12 +211,12 @@ func (h *handlers) registerUser(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	h.create(w, r, request, registrationRequesterID)
+	h.create(w, r, request.UserRequest, registrationRequesterID)
 }
 
 // createUser is the same write for an administrator, audited to them.
 func (h *handlers) createUser(w http.ResponseWriter, r *http.Request) {
-	request, ok := decode[UserRequest](w, r)
+	request, ok := decode[NewUserRequest](w, r)
 	if !ok {
 		return
 	}
@@ -224,7 +224,7 @@ func (h *handlers) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := actingUser(r)
-	h.create(w, r, request, actor)
+	h.create(w, r, request.UserRequest, actor)
 }
 
 func (h *handlers) create(w http.ResponseWriter, r *http.Request, request UserRequest, actorUserID int64) {
