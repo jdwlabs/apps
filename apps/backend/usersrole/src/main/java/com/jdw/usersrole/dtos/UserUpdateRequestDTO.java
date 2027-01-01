@@ -1,6 +1,7 @@
 package com.jdw.usersrole.dtos;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.jdw.usersrole.validation.MaxUtf8Bytes;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,6 +19,7 @@ public record UserUpdateRequestDTO(
                 regexp = "^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`])[A-Za-z\\d!@#$%^&*()_+\\-=\\[\\]{};':\"\\\\|,.<>\\/?~`]{8,}$",
                 message = "Password must be at least 8 characters long, contain at least one uppercase letter, one lowercase letter, one number, and one special character. Special characters include: ! @ # $ % ^ & * ( ) _ + - = [ ] { } ; ' : \" \\ | , . < > / ? ~ `"
         )
+        @MaxUtf8Bytes(value = 72, message = "Password must be at most 72 bytes long")
         String password,
         // The caller's own, also when updating somebody else. No password policy: a stored
         // password may predate today's rules and must still be provable.
