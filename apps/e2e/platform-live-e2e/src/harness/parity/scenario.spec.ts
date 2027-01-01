@@ -144,13 +144,7 @@ function contractOperationIds(): string[] {
   const root = join(__dirname, '../../../../../..');
   return ['identity-service', 'profile-service'].flatMap((name) => {
     const doc = parse(
-      readFileSync(
-        join(
-          root,
-          `apps/backend/usersrole/docs/contracts/${name}.openapi.yaml`,
-        ),
-        'utf8',
-      ),
+      readFileSync(join(root, `docs/contracts/${name}.openapi.yaml`), 'utf8'),
     );
     return Object.values(
       doc.paths as Record<string, Record<string, { operationId?: string }>>,

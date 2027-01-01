@@ -13,12 +13,7 @@ const suitesDir = join(__dirname, '../suites/api-gate');
 function contractOperationIds(): string[] {
   const ids: string[] = [];
   for (const file of contracts) {
-    const doc = parse(
-      readFileSync(
-        join(root, 'apps/backend/usersrole/docs/contracts', file),
-        'utf8',
-      ),
-    );
+    const doc = parse(readFileSync(join(root, 'docs/contracts', file), 'utf8'));
     for (const methods of Object.values(
       doc.paths as Record<string, Record<string, { operationId?: string }>>,
     )) {
