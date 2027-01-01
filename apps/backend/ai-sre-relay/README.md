@@ -22,7 +22,7 @@ well as its open. States below are per fingerprint, tracked in process memory.
 | `firing`, same firing episode, ticket open     | Skips the investigation, comments `Still firing — repeat notification N`, names new instances  |
 | `firing`, same firing episode, ticket Done     | Forgets the mapping and investigates afresh; the upsert reopens the Done ticket                |
 | `firing` while a close is pending              | Cancels the pending close before investigating                                                 |
-| `resolved`, fingerprint known                  | Comments the resolve time, posts a Discord notice, starts the grace window                     |
+| `resolved`, fingerprint known                  | Comments the resolve time, starts the grace window; Discord gets one notice per ticket, below  |
 | `resolved`, fingerprint untracked              | Recovers the ticket by its `amfp-<fingerprint>` label and adopts it, then as above             |
 | `resolved`, no open ticket for the fingerprint | No-op — a resolve never opens a ticket                                                         |
 | `resolved` while that alert is investigated    | Held, then applied when the investigation ends; dropped if the alert has fired again since     |
@@ -92,6 +92,16 @@ once the client evicts its record.
 After a restart nothing is tracked, so the next notification is investigated
 again and that analysis lists no instances, including one that had not been
 written yet.
+
+### When the all-clear is posted
+
+Discord gets one all-clear per ticket, when the last instance tracked on it
+resolves, however many instances the alert had. Until then the ticket records
+each resolve and Discord stays silent, because the incident is still live. An
+instance whose resolve never arrives therefore holds back the all-clear, as it
+already holds back the close. After a restart the relay no longer knows the
+group, so instances that resolve before the next notification are posted one by
+one. Data-loss alerts are posted per instance.
 
 ### Why the close is deferred at all
 
