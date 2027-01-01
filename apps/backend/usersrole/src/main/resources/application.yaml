@@ -12,7 +12,9 @@ app:
     # counts, so a missing variable can never refuse anyone.
     mode: ${UR_SIGN_IN_LIMIT_MODE:report}
   jwt:
-    secret-key: ${UR_JWT_SECRET_KEY:default-secret-key}
+    secret-key: ${UR_JWT_SECRET_KEY:}
+    key-set: ${UR_JWT_KEYS:}
+    signing-key-id: ${UR_JWT_SIGNING_KEY_ID:}
     expiration-time-ms: ${UR_JWT_EXPIRATION_TIME_MS:7200000}
 
 spring:
