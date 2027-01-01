@@ -12,6 +12,21 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 UNKNOWN = "unknown"
 
+# The cleaning below mirrors the relay's sanitizeAnalysis; change both together.
+INVESTIGATE_ATTEMPTS = 2
+TOOL_CALL_MARKUP = re.compile(
+    r"<tool_call>.*?(?:</tool_call>|\Z)|<function=.*?(?:</function>|\Z)|<parameter=.*?(?:</parameter>|\Z)", re.DOTALL
+)
+ORPHAN_TOOL_CALL_MARKUP = re.compile(r"</?(?:tool_call|function|parameter)(?:=[^>]*)?>")
+LEADING_FILLER = re.compile(
+    r"\b(let me|i['’]ll|i will|i['’]ve|i have|i['’]m|i am|now i|first,? i|to summarize|here['’]s (a |the |my )?(summary|what i))\b",
+    re.IGNORECASE | re.ASCII,
+)
+TRAILING_FILLER = re.compile(
+    r"\b(let me know|feel free to|hope (this|that) helps|happy to (help|dig)|if you( would|['’]d)? like)\b",
+    re.IGNORECASE | re.ASCII,
+)
+
 
 def load_cases(directory=HERE / "cases"):
     cases = []
@@ -38,6 +53,41 @@ def grade(case, answer):
     missing = [r["id"] for r in case["must"] if not _matches(r, text)]
     forbidden = [r["id"] for r in case["must_not"] if _matches(r, text)]
     return {"pass": not missing and not forbidden, "missing": missing, "forbidden": forbidden}
+
+
+def _is_json_tool_call(text):
+    # A block cut off mid-object does not parse, so the shape decides.
+    if not text.startswith(("{", "[")):
+        return False
+    if any(key in text for key in ('"tool_calls"', '"tool_call"', '"invocation"')):
+        return True
+    return any(key in text for key in ('"name"', '"tool"')) and any(
+        key in text for key in ('"arguments"', '"parameters"', '"params"')
+    )
+
+
+def _is_filler(paragraph, marker):
+    paragraph = paragraph.strip()
+    if not paragraph:
+        return True
+    # The relay's limit counts bytes.
+    if len(paragraph.encode("utf-8", "surrogatepass")) > 300 or paragraph[0] in "#-*|`>0123456789":
+        return False
+    return bool(marker.search(paragraph))
+
+
+def clean_analysis(raw):
+    """What the relay would publish from one reply; empty when it would ask again."""
+    text = TOOL_CALL_MARKUP.sub("", raw.strip()).strip()
+    text = ORPHAN_TOOL_CALL_MARKUP.sub("", text).strip()
+    if _is_json_tool_call(text):
+        return ""
+    paragraphs = re.split(r"\r?\n[ \t]*\r?\n", text)
+    while paragraphs and _is_filler(paragraphs[0], LEADING_FILLER):
+        paragraphs.pop(0)
+    while paragraphs and _is_filler(paragraphs[-1], TRAILING_FILLER):
+        paragraphs.pop()
+    return "\n\n".join(paragraphs).strip()
 
 
 def run_replay(cases):
@@ -110,7 +160,34 @@ def post_chat(endpoint, model, ask, timeout):
         endpoint.rstrip("/") + "/api/chat", data=body, headers={"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.load(response)
+        reply = json.load(response)
+    # The relay reads null as empty and rejects any other type without asking again.
+    reply = {} if reply is None else reply
+    if not isinstance(reply, dict) or not isinstance(reply.get("analysis") or "", str):
+        raise ValueError("unexpected reply shape")
+    return reply
+
+
+def total_usage(usages):
+    """Tokens of every request of one investigation, or None when one did not report them."""
+    if len(usages) == 1:
+        return usages[0]
+    keys = ("prompt_tokens", "completion_tokens")
+    if not all(usage and all(key in usage for key in keys) for usage in usages):
+        return None
+    return {key: sum(usage[key] for usage in usages) for key in keys}
+
+
+def investigate(args, ask):
+    """The cleaned answer (empty if every attempt was unusable) and the tokens spent."""
+    usages = []
+    for _ in range(INVESTIGATE_ATTEMPTS):
+        reply = post_chat(args.endpoint, args.model, ask, args.timeout)
+        usages.append((reply.get("metadata") or {}).get("usage"))
+        answer = clean_analysis(reply.get("analysis") or "")
+        if answer:
+            break
+    return answer, total_usage(usages)
 
 
 def live(args):
@@ -132,16 +209,19 @@ def live(args):
     for case in cases:
         alert = {"alert": case["alert"], "severity": case["severity"], **context.get(case["id"], {})}
         try:
-            reply = post_chat(args.endpoint, args.model, build_ask(alert), args.timeout)
+            answer, usage = investigate(args, build_ask(alert))
         except (OSError, ValueError, http.client.HTTPException) as error:
             failed += 1
             print(f"ERROR {case['id']} {type(error).__name__}")
             continue
-        result = grade(case, reply.get("analysis", ""))
-        usage = (reply.get("metadata") or {}).get("usage")
+        if not answer:
+            failed += 1
+            print(f"ERROR {case['id']} no usable answer after {INVESTIGATE_ATTEMPTS} attempts")
+            continue
+        result = grade(case, answer)
         cost = list_price_cost(usage, price)
         passed += result["pass"]
-        records[case["id"]] = {**result, "usage": usage, "cost_at_list_price": cost, "answer": reply.get("analysis", "")}
+        records[case["id"]] = {**result, "usage": usage, "cost_at_list_price": cost, "answer": answer}
         print(
             f"{'PASS' if result['pass'] else 'FAIL'} {case['id']} "
             f"tokens={usage.get('prompt_tokens', UNKNOWN) if usage else UNKNOWN}/"

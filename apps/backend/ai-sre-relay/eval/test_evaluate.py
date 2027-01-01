@@ -1,11 +1,14 @@
 import contextlib
+import http.server
 import io
 import json
 import os
 import pathlib
 import re
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 import evaluate
 
@@ -47,6 +50,75 @@ class ReplayTest(unittest.TestCase):
 
     def test_live_refuses_without_confirmation(self):
         self.assertEqual(self.run_main("live", "--endpoint", "http://unused.invalid"), 2)
+
+
+class StandIn(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.server.asks.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["ask"])
+        # The last reply repeats, so a request too many shows in the count.
+        replies = self.server.replies
+        body = json.dumps(replies.pop(0) if len(replies) > 1 else replies[0]).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class LiveTest(unittest.TestCase):
+    CASE_ID = "01-hypervisor-memory"
+
+    def run_live(self, *replies, context=None):
+        server = http.server.HTTPServer(("127.0.0.1", 0), StandIn)
+        server.replies, server.asks = list(replies), []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d) / "out.json"
+            argv = ["live", "--send", "--case", self.CASE_ID, "--out", str(out), "--timeout", "10"]
+            argv += ["--endpoint", f"http://127.0.0.1:{server.server_port}"]
+            if context is not None:
+                path = pathlib.Path(d) / "context.json"
+                path.write_text(json.dumps(context))
+                argv += ["--context", str(path)]
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, {"no_proxy": "127.0.0.1"}):
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    code = evaluate.main(argv)
+            records = json.loads(out.read_text()) if out.exists() else {}
+        return code, stdout.getvalue(), stderr.getvalue(), server.asks, records.get(self.CASE_ID)
+
+    def assert_without_an_answer(self, reply):
+        code, out, _, asks, record = self.run_live(reply)
+        self.assertEqual((code, len(asks), record), (1, 2, None))
+        self.assertIn("passed 0/1, 1 without an answer", out)
+
+    def test_empty_reply_is_asked_again_then_counts_as_no_answer(self):
+        self.assert_without_an_answer({"analysis": "  "})
+
+    def test_null_reply_is_asked_again_then_counts_as_no_answer(self):
+        self.assert_without_an_answer({"analysis": None})
+
+    def test_tool_call_only_reply_is_asked_again_then_counts_as_no_answer(self):
+        self.assert_without_an_answer({"analysis": '<tool_call>{"name": "x", "arguments": {}}</tool_call>'})
+        self.assert_without_an_answer({"analysis": '{"name": "x", "arguments": {"a": 1'})
+
+    def test_retry_answer_is_cleaned_and_both_requests_are_counted(self):
+        usage = {"prompt_tokens": 10, "completion_tokens": 2}
+        code, _, _, asks, record = self.run_live(
+            {"analysis": "", "metadata": {"usage": usage}},
+            {
+                "analysis": "Let me summarize.\n\nThe disk is full.\n\nLet me know if that helps.",
+                "metadata": {"usage": usage},
+            },
+        )
+        self.assertEqual((code, len(asks), record["answer"]), (0, 2, "The disk is full."))
+        self.assertEqual(record["usage"], {"prompt_tokens": 20, "completion_tokens": 4})
 
 
 class CaseFileTest(unittest.TestCase):
