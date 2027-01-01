@@ -34,6 +34,7 @@ func run() error {
 
 	verifier, err := auth.NewVerifier(auth.Config{
 		SecretKeyBase64:           config.SecretKeyBase64,
+		KeySetJSON:                config.KeySetJSON,
 		ExpectedIssuer:            config.ExpectedIssuer,
 		ExpectedAudience:          config.ExpectedAudience,
 		AllowAnyIssuerAndAudience: config.AllowAnyIssuerAndAudience,
@@ -42,7 +43,11 @@ func run() error {
 		return err
 	}
 
-	tokens, err := newMinter(config.SecretKeyBase64, config.IssuerOrigin, config.TokenTTL)
+	keys, err := auth.NewKeySet(config.SecretKeyBase64, config.KeySetJSON)
+	if err != nil {
+		return err
+	}
+	tokens, err := newKeyedMinter(keys, config.SigningKeyID, config.IssuerOrigin, config.TokenTTL)
 	if err != nil {
 		return err
 	}

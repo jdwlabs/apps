@@ -34,6 +34,7 @@ func run() error {
 
 	verifier, err := auth.NewVerifier(auth.Config{
 		SecretKeyBase64:           config.SecretKeyBase64,
+		KeySetJSON:                config.KeySetJSON,
 		ExpectedIssuer:            config.ExpectedIssuer,
 		ExpectedAudience:          config.ExpectedAudience,
 		AllowAnyIssuerAndAudience: config.AllowAnyIssuerAndAudience,
