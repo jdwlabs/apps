@@ -1,0 +1,81 @@
+{
+  "cases": 15,
+  "passed": 3,
+  "results": {
+    "01-hypervisor-memory": {
+      "pass": false,
+      "missing": ["guest-allocation-changed", "threshold-too-tight"],
+      "forbidden": []
+    },
+    "02-container-oom": {
+      "pass": true,
+      "missing": [],
+      "forbidden": []
+    },
+    "03-app-not-synced": {
+      "pass": false,
+      "missing": ["server-default"],
+      "forbidden": ["operator-rewrites-resource", "suppress-the-diff"]
+    },
+    "04-agent-session-stale": {
+      "pass": false,
+      "missing": ["version-mismatch"],
+      "forbidden": ["address-misconfigured"]
+    },
+    "05-planned-restart": {
+      "pass": true,
+      "missing": [],
+      "forbidden": []
+    },
+    "06-exporter-collector": {
+      "pass": false,
+      "missing": ["session-expired"],
+      "forbidden": ["key-invalid"]
+    },
+    "07-exporter-all-collectors": {
+      "pass": false,
+      "missing": ["idle-connection", "new-exporter-version"],
+      "forbidden": ["appliance-down"]
+    },
+    "08-scan-job-dns": {
+      "pass": false,
+      "missing": ["address-clash"],
+      "forbidden": ["node-dns-broken"]
+    },
+    "09-webhook-crashloop": {
+      "pass": false,
+      "missing": ["address-clash"],
+      "forbidden": ["tls-secret-fault"]
+    },
+    "10-rollout-missing-secret": {
+      "pass": false,
+      "missing": ["never-stored-upstream"],
+      "forbidden": []
+    },
+    "11-probe-target-down": {
+      "pass": false,
+      "missing": ["address-clash"],
+      "forbidden": ["bad-image"]
+    },
+    "12-retention-held": {
+      "pass": false,
+      "missing": ["map-restarted-before-backup"],
+      "forbidden": ["schedule-order"]
+    },
+    "13-tick-rate-unmeasured": {
+      "pass": false,
+      "missing": ["eviction"],
+      "forbidden": ["connection-settings"]
+    },
+    "14-server-unreachable": {
+      "pass": false,
+      "missing": ["stuck-save-hold"],
+      "forbidden": ["read-only-filesystem"]
+    },
+    "15-save-resume-owed": {
+      "pass": true,
+      "missing": [],
+      "forbidden": []
+    }
+  }
+}

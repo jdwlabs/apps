@@ -1,0 +1,26 @@
+{
+  "alert": "NASExporterCollectorFailing",
+  "severity": "warning",
+  "source_of_truth": "Merged fix and decision record: the appliance stops honouring a login session after 30 days and the exporter logged in only once.",
+  "must": [
+    {
+      "id": "session-expired",
+      "any": [
+        "session[^.\\n]{0,60}(expire|ended|dropped|stops)",
+        "(expired|dropped)[^.\\n]{0,30}(session|login)",
+        "30[- ]days?[^.\\n]{0,60}(session|login)",
+        "(logs? in|logged in) (only )?once"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "key-invalid",
+      "any": ["key[^.\\n]{0,40}(is )?(no longer valid|invalid|revoked|rotated)"]
+    },
+    {
+      "id": "lost-role",
+      "any": ["lost a role"]
+    }
+  ]
+}

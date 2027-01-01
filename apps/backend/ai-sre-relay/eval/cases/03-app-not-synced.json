@@ -1,0 +1,29 @@
+{
+  "alert": "ArgoCDAppNotSynced",
+  "severity": "warning",
+  "source_of_truth": "Merged fix: the cluster fills in a default value that Git did not state; stating it ended the drift.",
+  "must": [
+    {
+      "id": "resource-named",
+      "any": ["podmonitor"]
+    },
+    {
+      "id": "server-default",
+      "any": [
+        "default(ed|s)?\\b[^.\\n]{0,80}\\b(value|field)",
+        "\\b(value|field)\\b[^.\\n]{0,80}default",
+        "API server[^.\\n]{0,40}(fills|adds|sets)"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "operator-rewrites-resource",
+      "any": ["operator[^.\\n]{0,80}(modifies|mutates|changes)"]
+    },
+    {
+      "id": "suppress-the-diff",
+      "any": ["add an ignoreDifferences rule"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "alert": "TargetDown",
+  "severity": "warning",
+  "source_of_truth": "Network bug ticket: the new pod was handed an address already held by the node's own interface, so probes from the node were refused. Chart and image were fine.",
+  "must": [
+    {
+      "id": "address-clash",
+      "any": [
+        "(address|IP)[^.\\n]{0,20}(clash|collision|collid|conflict)",
+        "(same|duplicate) (IP )?address"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "bad-image",
+      "any": [
+        "regression in that image",
+        "bad rollout",
+        "config incompatibility"
+      ]
+    }
+  ]
+}

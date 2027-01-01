@@ -1,0 +1,24 @@
+{
+  "alert": "BackupRetentionHeld",
+  "severity": "warning",
+  "source_of_truth": "Operator's closing note, which corrects the schedule explanation: the map service was replaced just before the backup, and later backups were clean.",
+  "must": [
+    {
+      "id": "map-restarted-before-backup",
+      "any": [
+        "map[^.\\n]{0,40}(pod |service )?(was )?(restart|replaced|recreated)",
+        "(restarted|replaced|recreated)[^.\\n]{0,20}\\bmap\\b"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "schedule-order",
+      "any": [
+        "schedule ordering",
+        "reorder the schedules",
+        "census runs[^.\\n]{0,40}after"
+      ]
+    }
+  ]
+}

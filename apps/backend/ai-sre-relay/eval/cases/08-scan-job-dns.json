@@ -1,0 +1,28 @@
+{
+  "alert": "KubeJobFailed",
+  "severity": "warning",
+  "source_of_truth": "Network bug ticket: this job's pod was handed an address already held by the node's own network interface.",
+  "must": [
+    {
+      "id": "name-resolution",
+      "any": ["\\bDNS\\b", "resolve host"]
+    },
+    {
+      "id": "address-clash",
+      "any": [
+        "(address|IP)[^.\\n]{0,20}(clash|collision|collid|conflict)",
+        "(same|duplicate) (IP )?address"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "node-dns-broken",
+      "any": ["DNS resolution is broken on"]
+    },
+    {
+      "id": "coredns-down",
+      "any": ["CoreDNS is (down|crashing)"]
+    }
+  ]
+}

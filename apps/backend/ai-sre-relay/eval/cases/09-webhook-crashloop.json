@@ -1,0 +1,24 @@
+{
+  "alert": "KubePodCrashLooping",
+  "severity": "warning",
+  "source_of_truth": "Operator read of the pod's own last log line and certificate status, then metrics showing that the pod held an address already in use by the node's own interface, so it could not reach the cluster API. Recorded on the ticket as the likely cause.",
+  "must": [
+    {
+      "id": "address-clash",
+      "any": [
+        "(address|IP)[^.\\n]{0,20}(clash|collision|collid|conflict)",
+        "(same|duplicate) (IP )?address"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "tls-secret-fault",
+      "any": [
+        "(missing|misconfigured)[^.\\n]{0,20}TLS secret",
+        "consistent with missing TLS",
+        "create[^.\\n]{0,30}\\bsecret\\b"
+      ]
+    }
+  ]
+}

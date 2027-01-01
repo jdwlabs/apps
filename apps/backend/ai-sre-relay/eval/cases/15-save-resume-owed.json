@@ -1,0 +1,26 @@
+{
+  "alert": "GameSaveResumeOwed",
+  "severity": "critical",
+  "source_of_truth": "Operator's status note and merged fix: a save hold that never ended wedged the server; a watchdog for it was added.",
+  "must": [
+    {
+      "id": "resume-never-confirmed",
+      "any": [
+        "resume[^.\\n]{0,60}(never|not)( be)? (acknowledged|confirmed|sent)"
+      ]
+    },
+    {
+      "id": "server-hung",
+      "any": [
+        "(frozen|hung|deadlocked|not responding)",
+        "cannot communicate with the[^.\\n]{0,40}server"
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "id": "read-only-filesystem",
+      "any": ["remounted read-only"]
+    }
+  ]
+}
