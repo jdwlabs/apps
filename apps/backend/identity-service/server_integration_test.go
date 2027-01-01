@@ -38,18 +38,16 @@ func newLiveService(t *testing.T) *liveService {
 		t.Fatalf("NewServer: %v", err)
 	}
 	admin := createUserFor(t, store, fmt.Sprintf("admin-%s@jdw.com", t.Name()))
-	// Granted in the table as well as claimed in the token. The two are
-	// different sources: the operation's own rule reads the claim, and the
-	// elevated-role guard reads the table, so an administrator who exists only
-	// in the token cannot hand the elevated role out.
+	// Granted in the table: the rules and the elevated-role guard both read it,
+	// so an administrator who exists only in a token has no rights.
 	if _, err := store.GrantRolesToUser(t.Context(), admin.ID, []int64{elevatedRoleID}, admin.ID); err != nil {
 		t.Fatalf("GrantRolesToUser: %v", err)
 	}
 	return &liveService{handler: server.Handler(), store: store, admin: admin}
 }
 
-// adminToken mints for a real row, so the acting user the audit columns record
-// exists. The roles come from the claim, as they do in production.
+// adminToken mints for a real row, which is where the service reads the roles
+// from. The claim is there because a minted token carries one.
 func (s *liveService) adminToken(t *testing.T) string {
 	t.Helper()
 	return mint(t, authtest.Claims{
