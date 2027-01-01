@@ -53,6 +53,12 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ github.token }}
+      - name: Shellcheck the ruleset apply script
+        run: shellcheck -x .github/rulesets/apply.sh scripts/tests/rulesets-apply.test.sh scripts/tests/rulesets.test.sh
+      - name: Ruleset tests
+        run: bash scripts/tests/rulesets.test.sh
+      - name: Ruleset apply tests
+        run: bash scripts/tests/rulesets-apply.test.sh
       # JDK must exist before the first nx command: @nx/gradle (apps/backend/**)
       # shells out to gradle 8.7 to build the project graph, and usersrole targets
       # Java 21. Without this, gradle stalls provisioning a toolchain — the cause
