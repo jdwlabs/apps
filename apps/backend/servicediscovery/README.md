@@ -153,6 +153,7 @@ frontend definitions.
 - **GET /**: Returns a status message that the service is up.
 - **GET /health**: Returns a health check message indicating the service is healthy.
 - **GET /version**: Returns the current version of the service.
+- **GET /actuator/info**: Returns the running version as `{"build":{"version":"..."}}`, the shape the release tests wait on.
 - **GET /api/remotes**: Returns the remotes configuration.
 - **GET /api/micro-frontends**: Returns the list of micro frontends.
 

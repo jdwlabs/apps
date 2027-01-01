@@ -32,6 +32,7 @@ curl http://localhost:9000/health
 | -------------------------- | -------------------------------- |
 | `GET /health`              | Liveness/readiness check         |
 | `GET /version`             | Running build version            |
+| `GET /actuator/info`       | Build info the release tests use |
 | `GET /api/remotes`         | Module-federation remote URL map |
 | `GET /api/micro-frontends` | Micro-frontend catalog           |
 

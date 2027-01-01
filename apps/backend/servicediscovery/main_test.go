@@ -205,6 +205,44 @@ func TestVersionHandlerDefault(t *testing.T) {
 	}
 }
 
+// Goes through the whole server: without its own route the path still answers
+// 200, with the greeting, so only the routed body tells the two apart.
+func TestTheInfoEndpointCarriesTheImageVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		envs map[string]string
+		want string
+	}{
+		{"set by the deployment", map[string]string{"SD_VERSION": "1.2.3"}, "1.2.3"},
+		{"unset", map[string]string{}, "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+
+			initServer(mockEnvGetter{envs: tc.envs}).Handler.
+				ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/actuator/info", nil))
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+			}
+			if got := w.Header().Get("Content-Type"); got != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", got)
+			}
+			var body struct {
+				Build struct {
+					Version string `json:"version"`
+				} `json:"build"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatalf("not JSON: %v (%q)", err, w.Body.String())
+			}
+			if body.Build.Version != tc.want {
+				t.Errorf("build.version = %q, want %q", body.Build.Version, tc.want)
+			}
+		})
+	}
+}
+
 func TestServerRoutes(t *testing.T) {
 	// Use a mock environment getter
 	mockEnv := mockEnvGetter{
