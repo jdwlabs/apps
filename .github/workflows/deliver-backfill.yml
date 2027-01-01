@@ -75,6 +75,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: write
     strategy:
       fail-fast: false
       # Serialised: each job merges a chart bump into the deployments repo, and
@@ -109,6 +110,12 @@ jobs:
           cache: pnpm
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
+      # build-image dependsOn build, which compiles Go on this runner. Same pin
+      # as the CI deliver job, so both build a version with the same toolchain.
+      - name: Setup Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.work
       - name: Detect Delivery Targets
         id: targets
         env:
@@ -179,6 +186,13 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
+      - if: ${{ steps.targets.outputs.build_image == 'true' }}
+        name: Login to GHCR
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - if: ${{ steps.targets.outputs.build_image == 'true' }}
         name: Set up QEMU
         uses: docker/setup-qemu-action@v4.4.0
