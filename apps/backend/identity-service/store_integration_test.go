@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -500,27 +501,33 @@ func TestAFailedGrantLeavesNoPartialWrite(t *testing.T) {
 	assertRowCount(t, pool, "SELECT count(*) FROM auth.users_roles WHERE user_id = $1", user.ID, 0)
 }
 
-func TestReadingWhetherAUserHoldsARole(t *testing.T) {
-	// What the elevated-role guard consults. It reads the grant table rather
-	// than the caller's token, because the guard is written in terms of ids.
+func TestReadingTheRolesACallerHolds(t *testing.T) {
 	store, _ := newTestStore(t)
 	ctx := context.Background()
 	user := createUserFor(t, store, "has-role@jdw.com")
 	adminRole := roleIDByName(t, store, "ADMIN")
 
-	holds, err := store.UserHasAnyRole(ctx, user.ID, []int64{adminRole})
+	caller, err := store.CallerByUserID(ctx, user.ID)
 	if err != nil {
-		t.Fatalf("UserHasAnyRole: %v", err)
+		t.Fatalf("CallerByUserID: %v", err)
 	}
-	if holds {
-		t.Error("a user with no grants was reported as holding one")
+	if caller.EmailAddress != user.EmailAddress || caller.Status != statusActive || len(caller.Grants) != 0 {
+		t.Errorf("caller = %+v, want the active account with no grants", caller)
 	}
 
 	if _, err := store.GrantRolesToUser(ctx, user.ID, []int64{adminRole}, user.ID); err != nil {
 		t.Fatalf("GrantRolesToUser: %v", err)
 	}
-	if holds, err = store.UserHasAnyRole(ctx, user.ID, []int64{adminRole}); err != nil || !holds {
-		t.Errorf("holds = %v, err = %v; want the granted role to be seen", holds, err)
+	caller, err = store.CallerByUserID(ctx, user.ID)
+	if err != nil || !slices.Equal(caller.Grants, []Grant{{RoleID: adminRole, Name: "ADMIN"}}) {
+		t.Errorf("caller = %+v, err = %v; want the granted role to be seen", caller, err)
+	}
+
+	if err := store.DeleteUser(ctx, user.ID); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if _, err := store.CallerByUserID(ctx, user.ID); !errors.Is(err, ErrUserNotFound) {
+		t.Errorf("err = %v, want ErrUserNotFound", err)
 	}
 }
 

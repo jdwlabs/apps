@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"libs/backend/shared/auth/authz"
 )
 
 // Store is the identity half's storage: auth.users, auth.roles and the
@@ -25,7 +27,7 @@ type Store interface {
 	CreateUser(ctx context.Context, emailAddress, passwordHash string, actorUserID int64) (User, error)
 	UpdateUser(ctx context.Context, userID int64, emailAddress, passwordHash string, actorUserID int64) (User, error)
 	DeleteUser(ctx context.Context, userID int64) error
-	UserHasAnyRole(ctx context.Context, userID int64, roleIDs []int64) (bool, error)
+	CallerByUserID(ctx context.Context, userID int64) (Caller, error)
 	GrantRolesToUser(ctx context.Context, userID int64, roleIDs []int64, actorUserID int64) (User, error)
 	RevokeRolesFromUser(ctx context.Context, userID int64, roleIDs []int64, actorUserID int64) (User, error)
 
@@ -125,18 +127,11 @@ func (s *PostgresStore) CredentialByEmailAddress(ctx context.Context, emailAddre
 	// The claims a token is minted from, resolved the way SecurityUser resolves
 	// them: role names through the grant table, and the profile id from the
 	// profile row if there is one.
-	rows, err := s.pool.Query(ctx, `
-		SELECT r.role_name FROM auth.users_roles ur
-		JOIN auth.roles r ON r.role_id = ur.role_id
-		WHERE ur.user_id = $1
-		ORDER BY r.role_id`, credential.UserID)
-	if err != nil {
-		return Credential{}, fmt.Errorf("read role names: %w", err)
-	}
-	credential.Roles, err = scanStrings(rows)
+	grants, err := readGrants(ctx, s.pool, credential.UserID, "")
 	if err != nil {
 		return Credential{}, err
 	}
+	credential.Roles = Caller{Grants: grants}.roleNames()
 
 	var profileID int64
 	err = s.pool.QueryRow(ctx, `SELECT profile_id FROM auth.profiles WHERE user_id = $1`, credential.UserID).
@@ -272,13 +267,66 @@ func (s *PostgresStore) DeleteUser(ctx context.Context, userID int64) error {
 	return err
 }
 
-// UserHasAnyRole backs the elevated-role guard. It reads the grant table rather
-// than the roles claim on the caller's token because the guard is written in
-// terms of role ids and the claim carries names; a name-to-id mapping resolved
-// here would be a second source of truth for which role is elevated.
-func (s *PostgresStore) UserHasAnyRole(ctx context.Context, userID int64, roleIDs []int64) (bool, error) {
-	return rowExists(ctx, s.pool,
-		`SELECT 1 FROM auth.users_roles WHERE user_id = $1 AND role_id = ANY($2)`, userID, roleIDs)
+// CallerByUserID reads the account behind a request and the roles it holds now.
+func (s *PostgresStore) CallerByUserID(ctx context.Context, userID int64) (Caller, error) {
+	return readCaller(ctx, s.pool, userID, "", "")
+}
+
+// readCaller takes the locking clauses of its two reads, so the unlocked read
+// and the one a write makes cannot come to disagree about what a caller holds.
+func readCaller(ctx context.Context, q querier, userID int64, userLock, grantLock string) (Caller, error) {
+	var caller Caller
+	err := q.QueryRow(ctx, `SELECT email_address, status FROM auth.users WHERE user_id = $1 `+userLock, userID).
+		Scan(&caller.EmailAddress, &caller.Status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Caller{}, ErrUserNotFound
+	}
+	if err != nil {
+		return Caller{}, fmt.Errorf("read caller %d: %w", userID, err)
+	}
+	caller.Grants, err = readGrants(ctx, q, userID, grantLock)
+	if err != nil {
+		return Caller{}, err
+	}
+	return caller, nil
+}
+
+func readGrants(ctx context.Context, q querier, userID int64, lock string) ([]Grant, error) {
+	rows, err := q.Query(ctx, `
+		SELECT r.role_id, r.role_name FROM auth.users_roles ur
+		JOIN auth.roles r ON r.role_id = ur.role_id
+		WHERE ur.user_id = $1
+		ORDER BY r.role_id `+lock, userID)
+	if err != nil {
+		return nil, fmt.Errorf("read grants of caller %d: %w", userID, err)
+	}
+	grants, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Grant])
+	if err != nil {
+		return nil, fmt.Errorf("read grants of caller %d: %w", userID, err)
+	}
+	return grants, nil
+}
+
+// holdCaller makes a write repeat the caller's check in its own transaction and
+// keep the answer true until it commits: a revocation or a delete of the caller
+// that got in first is seen, and a later one waits.
+//
+// The user row is locked against other writers, which also puts one caller's
+// writes in a queue: two of them sharing the row and then updating it would
+// deadlock. The grant rows only need to stay, so they are shared.
+func holdCaller(ctx context.Context, tx pgx.Tx) error {
+	guard, guarded := guardFrom(ctx)
+	if !guarded {
+		return nil
+	}
+	caller, err := readCaller(ctx, tx, *guard.principal.UserID, "FOR NO KEY UPDATE", "FOR SHARE OF ur")
+	if errors.Is(err, ErrUserNotFound) {
+		return errCallerUnknown
+	}
+	if err != nil {
+		return err
+	}
+	return guard.check(ctx, authz.Authorizer{}, caller)
 }
 
 func (s *PostgresStore) GrantRolesToUser(
@@ -472,7 +520,8 @@ func grantUsers(ctx context.Context, q querier, roleID int64, userIDs []int64, a
 	return nil
 }
 
-// inTransaction runs body in a transaction, rolling back on any error. The
+// inTransaction runs body in a transaction, after the caller's check if the
+// request carries one, rolling back on any error. The
 // rollback after a commit is a no-op, which is why it can be deferred
 // unconditionally.
 func inTransaction[T any](ctx context.Context, pool *pgxpool.Pool, body func(pgx.Tx) (T, error)) (T, error) {
@@ -489,6 +538,10 @@ func inTransaction[T any](ctx context.Context, pool *pgxpool.Pool, body func(pgx
 			logRollbackFailure(err)
 		}
 	}()
+
+	if err := holdCaller(ctx, tx); err != nil {
+		return zero, err
+	}
 
 	result, err := body(tx)
 	if err != nil {
@@ -655,22 +708,6 @@ func scanRoles(rows pgx.Rows) ([]Role, error) {
 		return nil, fmt.Errorf("read roles: %w", err)
 	}
 	return roles, nil
-}
-
-func scanStrings(rows pgx.Rows) ([]string, error) {
-	defer rows.Close()
-	values := []string{}
-	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
-			return nil, fmt.Errorf("scan: %w", err)
-		}
-		values = append(values, value)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read: %w", err)
-	}
-	return values, nil
 }
 
 // attachUserSubresources fills in the grants and the profile id of every user in
