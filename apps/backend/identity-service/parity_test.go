@@ -125,8 +125,28 @@ func (stubStore) UpdateUser(context.Context, int64, string, string, int64) (User
 	return fixtureUser(), nil
 }
 func (stubStore) DeleteUser(context.Context, int64) error { return nil }
-func (stubStore) UserHasAnyRole(_ context.Context, userID int64, _ []int64) (bool, error) {
-	return userID == adminUserID, nil
+
+// CallerByUserID holds the accounts the suite's principals name, with the roles
+// their tokens claim.
+func (stubStore) CallerByUserID(_ context.Context, userID int64) (Caller, error) {
+	for _, who := range []principal{admin(), manager(), self(), stranger()} {
+		if *who.claims.UserID != userID {
+			continue
+		}
+		caller := Caller{EmailAddress: who.claims.Subject, Status: statusActive}
+		for _, name := range who.claims.Roles {
+			caller.Grants = append(caller.Grants, Grant{RoleID: stubRoleID(name), Name: name})
+		}
+		return caller, nil
+	}
+	return Caller{}, ErrUserNotFound
+}
+
+func stubRoleID(name string) int64 {
+	if name == "ADMIN" {
+		return elevatedRoleID
+	}
+	return ordinaryRoleID
 }
 func (stubStore) GrantRolesToUser(context.Context, int64, []int64, int64) (User, error) {
 	return fixtureUser(), nil

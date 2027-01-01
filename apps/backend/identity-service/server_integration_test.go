@@ -182,8 +182,8 @@ func TestRegisteringAndThenSigningInProducesATokenTheServiceItselfAccepts(t *tes
 }
 
 func TestAnIssuedTokenCarriesTheGrantsTheDatabaseHolds(t *testing.T) {
-	// Role decisions move from a per-request database read to the token. What
-	// has to hold is that the token is minted from the grants at sign-in time.
+	// profile-service decides from the roles claim, so a token has to be minted
+	// from the grants at sign-in time. This service reads them on each request.
 	service := newLiveService(t)
 	email := "granted@jdw.com"
 	registered := service.postJSON(t, "/auth/user", "", credentialsBody(email))
@@ -220,11 +220,8 @@ func TestAnIssuedTokenCarriesTheGrantsTheDatabaseHolds(t *testing.T) {
 	if listed := service.getJSON(t, "/api/users", withGrant.JWTToken); listed.Code != http.StatusOK {
 		t.Errorf("a granted ADMIN listing users = %d %s", listed.Code, listed.Body.String())
 	}
-	// The token minted before the grant still carries the old authority, which
-	// is the revocation latency the split introduces and the contract records.
-	if stale := service.getJSON(t, "/api/users", withoutGrant.JWTToken); stale.Code != http.StatusForbidden {
-		t.Errorf("the pre-grant token = %d, want %d; authority comes from the token, not a fresh read",
-			stale.Code, http.StatusForbidden)
+	if older := service.getJSON(t, "/api/users", withoutGrant.JWTToken); older.Code != http.StatusOK {
+		t.Errorf("the pre-grant token = %d, want %d; a grant counts at once", older.Code, http.StatusOK)
 	}
 }
 

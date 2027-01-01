@@ -105,11 +105,17 @@ func NewServer(config ServerConfig) (*Server, error) {
 
 	routes := make([]servicehttp.Route, 0, len(operations)+4)
 	for _, operation := range operations {
+		handler := operation.Handler
+		// Applied by rule rather than per route, so a new operation cannot be
+		// left deciding from the token.
+		if operation.Rule != authz.RulePublic {
+			handler = api.currentCaller(operation.Rule, handler)
+		}
 		routes = append(routes, servicehttp.Route{
 			Method:   operation.Method,
 			Pattern:  operation.Pattern,
 			Produces: operation.Produces,
-			Handler:  operation.Handler,
+			Handler:  handler,
 		})
 	}
 	routes = append(routes,

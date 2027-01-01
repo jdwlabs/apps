@@ -78,8 +78,9 @@ func (brokenStore) UpdateUser(context.Context, int64, string, string, int64) (Us
 
 func (brokenStore) DeleteUser(context.Context, int64) error { return errStoreUnavailable }
 
-func (brokenStore) UserHasAnyRole(context.Context, int64, []int64) (bool, error) {
-	return false, errStoreUnavailable
+// CallerByUserID answers, so that the broken operations are reached at all.
+func (brokenStore) CallerByUserID(ctx context.Context, userID int64) (Caller, error) {
+	return stubStore{}.CallerByUserID(ctx, userID)
 }
 
 func (brokenStore) GrantRolesToUser(context.Context, int64, []int64, int64) (User, error) {

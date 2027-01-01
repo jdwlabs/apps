@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"libs/backend/shared/auth/authhttp"
@@ -222,10 +223,7 @@ func (h *handlers) createUser(w http.ResponseWriter, r *http.Request) {
 	if !h.authorize(w, r, authz.RuleAdmin, authz.Subject{}) {
 		return
 	}
-	actor, ok := actingUser(w, r)
-	if !ok {
-		return
-	}
+	actor := actingUser(r)
 	h.create(w, r, request, actor)
 }
 
@@ -328,10 +326,7 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) {
 	if !h.authorize(w, r, authz.RuleAdminOrSelfByUserID, authz.Subject{UserID: &userID}) {
 		return
 	}
-	actor, ok := actingUser(w, r)
-	if !ok {
-		return
-	}
+	actor := actingUser(r)
 
 	// The existence check comes first, as UserService.updateUser makes it before
 	// it encodes. Reversed, every update naming an id that is not there costs a
@@ -456,11 +451,8 @@ func (h *handlers) changeUserRoles(
 	if !h.authorize(w, r, authz.RuleAdminOrManager, authz.Subject{}) {
 		return
 	}
-	actor, ok := actingUser(w, r)
-	if !ok {
-		return
-	}
-	if !h.allowElevatedRoleChange(w, r, request.IDs, actor) {
+	actor := actingUser(r)
+	if !h.allowElevatedRoleChange(w, r, request.IDs) {
 		return
 	}
 
@@ -501,11 +493,8 @@ func (h *handlers) changeRoleUsers(
 	if !h.authorize(w, r, authz.RuleAdminOrManager, authz.Subject{}) {
 		return
 	}
-	actor, ok := actingUser(w, r)
-	if !ok {
-		return
-	}
-	if !h.allowElevatedRoleChange(w, r, []int64{roleID}, actor) {
+	actor := actingUser(r)
+	if !h.allowElevatedRoleChange(w, r, []int64{roleID}) {
 		return
 	}
 
@@ -526,33 +515,20 @@ func (h *handlers) changeRoleUsers(
 //
 // It answers 403 through the same writer the rule uses, because the JVM raises
 // AccessDeniedException here and the access-denied handler renders both.
-func (h *handlers) allowElevatedRoleChange(
-	w http.ResponseWriter, r *http.Request, roleIDs []int64, actorUserID int64,
-) bool {
-	elevated := false
-	for _, roleID := range roleIDs {
-		if roleID == elevatedRoleID {
-			elevated = true
-			break
-		}
-	}
-	if !elevated {
+func (h *handlers) allowElevatedRoleChange(w http.ResponseWriter, r *http.Request, roleIDs []int64) bool {
+	if !slices.Contains(roleIDs, elevatedRoleID) {
 		return true
 	}
 
-	// Read from the grant table rather than from the caller's roles claim: the
-	// guard is written in terms of an id and the claim carries names.
-	holds, err := h.store.UserHasAnyRole(r.Context(), actorUserID, []int64{elevatedRoleID})
-	if err != nil {
-		// A lookup that failed is an outage, not a statement about the caller's
-		// rights; reporting it as a refusal would hide one behind the other.
-		h.fail(w, r, err)
-		return false
-	}
-	if !holds {
+	// By id from the stored grants rather than by name from the principal: the
+	// guard is written in terms of an id.
+	guard, ok := guardFrom(r.Context())
+	if !ok || !guard.caller.holds(elevatedRoleID) {
 		authhttp.WriteForbidden(w, r)
 		return false
 	}
+	// The write checks it again inside its transaction.
+	guard.elevated = true
 	return true
 }
 
@@ -622,10 +598,7 @@ func (h *handlers) createRole(w http.ResponseWriter, r *http.Request) {
 	if !h.authorize(w, r, authz.RuleAdmin, authz.Subject{}) {
 		return
 	}
-	actor, ok := actingUser(w, r)
-	if !ok {
-		return
-	}
+	actor := actingUser(r)
 
 	role, err := h.store.CreateRole(r.Context(), *request.Name, *request.Description, actor)
 	switch {
@@ -650,10 +623,7 @@ func (h *handlers) updateRole(w http.ResponseWriter, r *http.Request) {
 	if !h.authorize(w, r, authz.RuleAdmin, authz.Subject{}) {
 		return
 	}
-	actor, ok := actingUser(w, r)
-	if !ok {
-		return
-	}
+	actor := actingUser(r)
 
 	role, err := h.store.UpdateRole(r.Context(), roleID, *request.Name, *request.Description, actor)
 	switch {
@@ -708,6 +678,15 @@ func (h *handlers) authorize(w http.ResponseWriter, r *http.Request, rule authz.
 // caller: an error message from a database is a disclosure, not a diagnosis a
 // client can act on, and the container's own body names no cause either.
 func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
+	// A write found the caller changed since the request was admitted.
+	switch {
+	case errors.Is(err, errCallerUnknown):
+		authhttp.WriteUnauthorized(w, r)
+		return
+	case errors.Is(err, errCallerForbidden):
+		authhttp.WriteForbidden(w, r)
+		return
+	}
 	slog.Error("the request could not be served", "error", err, "method", r.Method, "path", r.URL.Path)
 	writeContainerError(w, r, http.StatusInternalServerError)
 }
@@ -728,23 +707,11 @@ func (h *handlers) failRole(w http.ResponseWriter, r *http.Request, err error, r
 	h.fail(w, r, err)
 }
 
-// actingUser reads the user the audit columns record. The JVM parses the
-// Authorization header itself and reads auth.users for the subject it carries;
-// here it is the verified user_id claim, so the read disappears from the
-// request path. A token carrying no user_id names nobody this service can
-// attribute a write to, and answers as the JVM answers a subject with no user
-// row.
-func actingUser(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	principal, present := authhttp.PrincipalFrom(r.Context())
-	if !present || principal.UserID == nil {
-		subject := ""
-		if principal != nil {
-			subject = principal.Subject
-		}
-		writeNotFound(w, "User not found with email address "+subject)
-		return 0, false
-	}
-	return *principal.UserID, true
+// actingUser is the user the audit columns record. Only for a guarded operation:
+// currentCaller has already refused a token naming no account.
+func actingUser(r *http.Request) int64 {
+	principal, _ := authhttp.PrincipalFrom(r.Context())
+	return *principal.UserID
 }
 
 func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {

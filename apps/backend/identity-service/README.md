@@ -183,8 +183,7 @@ on them would change at cutover:
   required, so a client changing only the address resends the password.
 - The public registration audits its row as created by user id 1, hard-coded.
 - Granting or revoking role id 1 requires the caller to already hold it, checked
-  against `auth.users_roles` rather than against the token's roles claim,
-  because the guard is written in terms of an id and the claim carries names.
+  against `auth.users_roles`, because the guard is written in terms of an id.
 - `@Email` is two checks rather than one regexp: Hibernate Validator's own
   address checks run before the pattern the DTO declares, so a 65-character
   local part, `a..b@x.co` and `a@-b.co` are all 400. Reproducing the pattern
@@ -238,6 +237,20 @@ and both corrections are in `docs/contracts/README.md`.
   `minItems: 1`. So is the JVM's: the `@NotEmpty` sits directly on the
   controller parameter, so built-in method validation refuses the call before
   the handler body runs.
+
+## Current roles
+
+The token says who is asking; what they may do is read from the database on
+every request, reads included, as `JwtAuthenticationFilter` does. A caller who
+no longer exists, is not `ACTIVE`, or no longer holds the address the token
+names gets the empty 401. A write repeats the check inside its own transaction,
+holding row locks on the caller so the answer stays true until it commits.
+
+Where this differs from the JVM:
+
+- the caller is looked up by id, not by address;
+- an account that is not `ACTIVE` is refused;
+- a database that cannot be read is a 500, not a 401.
 
 ## 📚 Related Packages
 
