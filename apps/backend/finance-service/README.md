@@ -2,7 +2,8 @@
 
 An empty starter for a ledger of income and expenses fed by pluggable
 connectors. It holds no real data, connects to nothing, and is not released or
-deployed.
+deployed. The design, and what is still only planned, is in
+[the ADR](../../../docs/adr/0005-finance-ledger-and-data-intake.md).
 
 | Path                      | Holds                                              |
 | ------------------------- | -------------------------------------------------- |
