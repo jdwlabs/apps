@@ -8,6 +8,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.SecretKey;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -54,9 +55,17 @@ final class JwtKeySet {
             if (id == null || !id.isString() || !KEY_ID.matcher(id.stringValue()).matches()) {
                 throw unusable(entryName + "has a kid that is not 1 to 32 characters of A-Z, a-z, 0-9, '.', '_' or '-'");
             }
-            if (keys.put(id.stringValue(), secretKey(entry.get("secret"), entryName)) != null) {
+            SecretKey key = secretKey(entry.get("secret"), entryName);
+            if (keys.containsKey(id.stringValue())) {
                 throw unusable(entryName + "repeats a kid");
             }
+            // Under two names, retiring one would leave the secret accepted.
+            keys.forEach((otherId, other) -> {
+                if (Arrays.equals(other.getEncoded(), key.getEncoded())) {
+                    throw unusable("kids " + otherId + " and " + id.stringValue() + " hold the same secret");
+                }
+            });
+            keys.put(id.stringValue(), key);
         }
         return Map.copyOf(keys);
     }

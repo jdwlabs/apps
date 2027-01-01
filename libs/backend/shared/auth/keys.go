@@ -1,12 +1,14 @@
 package auth
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -85,6 +87,15 @@ func NewKeySet(secretBase64, keySetJSON string) (*KeySet, error) {
 			if _, duplicate := set.byID[key.ID]; duplicate {
 				return nil, fmt.Errorf("%w: entry %d repeats a kid", ErrInvalidKeySet, position)
 			}
+			// Under two names, retiring one would leave the secret accepted.
+			if set.unkeyed != nil && bytes.Equal(set.unkeyed.Secret, key.Secret) {
+				return nil, fmt.Errorf("%w: kid %s holds the same secret as the unnamed key", ErrInvalidKeySet, key.ID)
+			}
+			for _, other := range set.byID {
+				if bytes.Equal(other.Secret, key.Secret) {
+					return nil, fmt.Errorf("%w: kids %s and %s hold the same secret", ErrInvalidKeySet, other.ID, key.ID)
+				}
+			}
 			set.byID[key.ID] = key
 		}
 	}
@@ -93,6 +104,23 @@ func NewKeySet(secretBase64, keySetJSON string) (*KeySet, error) {
 		return nil, fmt.Errorf("%w: no secret is configured", ErrMissingSecretKey)
 	}
 	return set, nil
+}
+
+// AcceptedKeys names the keys tokens are verified against, by id only, in an
+// order that lets two services' logs be compared.
+func (s *KeySet) AcceptedKeys() string {
+	ids := make([]string, 0, len(s.byID))
+	for id := range s.byID {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	switch {
+	case len(ids) == 0:
+		return "unnamed key only"
+	case s.unkeyed != nil:
+		ids = append([]string{"unnamed key"}, ids...)
+	}
+	return strings.Join(ids, ", ")
 }
 
 // SigningKey returns the key to mint with. An empty id selects the unkeyed

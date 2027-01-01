@@ -183,6 +183,11 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 	}, nil
 }
 
+// AcceptedKeys names the keys this verifier accepts, by id only.
+func (v *Verifier) AcceptedKeys() string {
+	return v.keys.AcceptedKeys()
+}
+
 // VerifyAuthorizationHeader verifies the token carried by an Authorization
 // header. The "Bearer " prefix is matched case-sensitively, as the JVM filter
 // matches it.

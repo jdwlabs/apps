@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -10,7 +13,8 @@ import (
 
 func keyedSet(t *testing.T) *auth.KeySet {
 	t.Helper()
-	keys, err := auth.NewKeySet(paritySecret, `[{"kid":"next","secret":"`+paritySecret+`"}]`)
+	next := base64.StdEncoding.EncodeToString([]byte("another-secret-of-thirty-two-bytes"))
+	keys, err := auth.NewKeySet(paritySecret, `[{"kid":"next","secret":"`+next+`"}]`)
 	if err != nil {
 		t.Fatalf("NewKeySet: %v", err)
 	}
@@ -58,5 +62,34 @@ func TestTheSigningKeyIdIsReadFromTheEnvironment(t *testing.T) {
 	}
 	if config.SigningKeyID != "next" || config.KeySetJSON == "" {
 		t.Errorf("SigningKeyID = %q, key set present = %t", config.SigningKeyID, config.KeySetJSON != "")
+	}
+}
+
+func TestTheKeyIdsInUseAreLoggedAtStart(t *testing.T) {
+	next := base64.StdEncoding.EncodeToString([]byte("another-secret-of-thirty-two-bytes"))
+	both := `[{"kid":"next","secret":"` + next + `"}]`
+	for want, set := range map[string]struct{ keys, signingKeyID string }{
+		"jwt keys: accepts unnamed key only; signs with unnamed key":  {"", ""},
+		"jwt keys: accepts unnamed key, next; signs with unnamed key": {both, ""},
+		"jwt keys: accepts unnamed key, next; signs with next":        {both, "next"},
+	} {
+		var logged bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+		_, _, err := newTokenAuth(Config{
+			SecretKeyBase64: paritySecret, KeySetJSON: set.keys, SigningKeyID: set.signingKeyID,
+			IssuerOrigin: parityIssuerOrigin, AllowAnyIssuerAndAudience: true,
+		})
+		slog.SetDefault(previous)
+
+		if err != nil {
+			t.Fatalf("newTokenAuth: %v", err)
+		}
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("logged %q, want %q", logged.String(), want)
+		}
+		if strings.Contains(logged.String(), next[:8]) || strings.Contains(logged.String(), paritySecret[:8]) {
+			t.Errorf("the log holds key material: %q", logged.String())
+		}
 	}
 }
