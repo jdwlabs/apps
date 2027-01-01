@@ -72,6 +72,19 @@ starting the next.
    on that line, so this is what proves a token signed with the old key is
    refused. Trying an old token proves nothing: after the wait it has expired.
 
+## If a service refuses to start
+
+Stop. Its old pods keep serving, so do not delete or restart them. Read the
+error in the new pod's log, then:
+
+- **Step 1:** correct the entry, or take the new one out again. Nothing is
+  signed with it yet.
+- **Step 2:** set `UR_JWT_SIGNING_KEY_ID` back on that service. Leave the new key
+  in `UR_JWT_KEYS`: the other service may already sign with it.
+- **Step 4:** put the removed setting back, or correct the signing id. The old
+  pod still accepts the old key until it is replaced. For a leaked key, correct
+  the setting instead of putting the key back.
+
 ## Roll back
 
 Before step 4, set `UR_JWT_SIGNING_KEY_ID` back to its previous value, or unset
