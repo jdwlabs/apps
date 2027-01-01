@@ -1,5 +1,9 @@
 package com.jdw.usersrole.services;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.jdw.usersrole.models.SecurityUser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -11,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import javax.crypto.SecretKey;
@@ -44,6 +49,31 @@ class JwtServiceTests {
         Field field = targetObject.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
         field.set(targetObject, value);
+    }
+
+    @Test
+    void noTokenIsWrittenToTheLogAtAnyLevel() {
+        when(userDetails.getUsername()).thenReturn("user@jdw.com");
+        Logger logger = (Logger) LoggerFactory.getLogger(JwtService.class);
+        Level before = logger.getLevel();
+        ListAppender<ILoggingEvent> lines = new ListAppender<>();
+        lines.start();
+        logger.setLevel(Level.TRACE);
+        logger.addAppender(lines);
+        try {
+            String token = jwtService.generateToken(userDetails, "http://localhost:8080");
+            String header = "Bearer " + token;
+            jwtService.getEmailAddress(header);
+            jwtService.getJwtToken(header);
+            assertTrue(jwtService.isTokenValid(token, userDetails));
+
+            assertFalse(lines.list.isEmpty(), "nothing was captured");
+            assertTrue(lines.list.stream().noneMatch(line -> line.getFormattedMessage().contains(token)),
+                    "a log line carries the token");
+        } finally {
+            logger.detachAppender(lines);
+            logger.setLevel(before);
+        }
     }
 
     @Test

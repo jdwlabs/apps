@@ -1,5 +1,8 @@
 package com.jdw.usersrole.configs;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.JwtUserDetailService;
 import io.jsonwebtoken.JwtException;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -68,6 +72,25 @@ class JwtAuthenticationFilterTests {
 
         verify(chain).doFilter(request, response);
         verify(SecurityContextHolder.getContext()).setAuthentication(any(UsernamePasswordAuthenticationToken.class));
+    }
+
+    @Test
+    void doFilterInternal_whenTokenCannotBeRead_logsOnlyTheKindOfError() throws Exception {
+        String authHeader = "Bearer unreadable";
+        when(request.getHeader("Authorization")).thenReturn(authHeader);
+        when(jwtService.getEmailAddress(authHeader)).thenThrow(new JwtException("quotes unreadable"));
+        Logger logger = (Logger) LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+        ListAppender<ILoggingEvent> lines = new ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            jwtAuthenticationFilter.doFilterInternal(request, response, chain);
+        } finally {
+            logger.detachAppender(lines);
+        }
+
+        assertTrue(lines.list.stream().anyMatch(line -> line.getFormattedMessage().contains("JwtException")));
+        assertTrue(lines.list.stream().noneMatch(line -> line.getFormattedMessage().contains("unreadable")));
     }
 
     @Test

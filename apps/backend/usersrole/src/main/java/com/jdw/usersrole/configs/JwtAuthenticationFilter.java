@@ -53,7 +53,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception exception) {
-            log.warn("Exception while attempting to authenticate user: {}", exception.toString());
+            // The message can quote the header or signature it could not read.
+            log.warn("Exception while attempting to authenticate user: {}", exception.getClass().getSimpleName());
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         }
         filterChain.doFilter(request, response);
