@@ -55,7 +55,8 @@ bias below.
 
 `cases/NN-name.md` is the saved answer; `cases/NN-name.json` holds the rules and
 `source_of_truth`. Every pattern is a case-insensitive regular expression, and a
-rule matches if any of its patterns does. Markdown `*` and backticks are ignored.
+rule matches if any of its patterns does. Markdown `*` and backticks are ignored,
+and wrapped lines of a paragraph or list item are joined first.
 
 The answers are excerpts, not whole replies. Identifiers are replaced with
 placeholders such as `<host>`, cuts are marked `[…]`, and some tables and

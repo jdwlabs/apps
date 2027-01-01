@@ -31,6 +31,24 @@ class GradeTest(unittest.TestCase):
         self.assertEqual((result["pass"], result["forbidden"]), (False, ["blames-network"]))
 
 
+    def test_wrapped_line_still_meets_a_required_finding(self):
+        for answer in ("The disk is\nfull.", "- The disk is\n  full."):
+            with self.subTest(answer):
+                self.assertTrue(evaluate.grade(CASE, answer)["pass"])
+
+    def test_wrapped_line_does_not_hide_a_forbidden_claim(self):
+        result = evaluate.grade(CASE, "Disk full after a network\r\noutage.")
+        self.assertEqual(result["forbidden"], ["blames-network"])
+
+    def test_separate_blocks_stay_separate(self):
+        for block in ("\n\n", "\n- ", "\n* ", "\n1. ", "\n# ", "\n| "):
+            with self.subTest(block):
+                self.assertFalse(evaluate.grade(CASE, f"The disk is{block}full.")["pass"])
+        for answer in ("## The disk is\nfull", "```\ndisk is\nfull\n```"):
+            with self.subTest(answer):
+                self.assertFalse(evaluate.grade(CASE, answer)["pass"])
+
+
 class ReplayTest(unittest.TestCase):
     def run_main(self, *argv):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
