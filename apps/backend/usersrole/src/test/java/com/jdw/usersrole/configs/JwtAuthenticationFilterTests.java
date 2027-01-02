@@ -3,6 +3,7 @@ package com.jdw.usersrole.configs;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.JwtUserDetailService;
 import io.jsonwebtoken.JwtException;
@@ -60,13 +61,15 @@ class JwtAuthenticationFilterTests {
         String authHeader = "Bearer validToken";
         String emailAddress = "user@jdw.com";
         String token = "validToken";
-        UserDetails userDetails = mock(UserDetails.class);
+        SecurityUser userDetails = mock(SecurityUser.class);
+        when(userDetails.getUserId()).thenReturn(1L);
 
         when(request.getHeader("Authorization")).thenReturn(authHeader);
         when(jwtService.getEmailAddress(authHeader)).thenReturn(emailAddress);
         when(jwtUserDetailService.loadUserByUsername(emailAddress)).thenReturn(userDetails);
         when(jwtService.getJwtToken(authHeader)).thenReturn(token);
         when(jwtService.isTokenValid(token, userDetails)).thenReturn(true);
+        when(jwtService.extractClaim(eq(token), any())).thenReturn(1);
 
         jwtAuthenticationFilter.doFilterInternal(request, response, chain);
 
