@@ -2,7 +2,7 @@ module apps/backend/servicediscovery
 
 go 1.26.0
 
-toolchain go1.26.12
+toolchain go1.27.5
 
 require (
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
