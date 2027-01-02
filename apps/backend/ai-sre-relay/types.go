@@ -39,6 +39,10 @@ type Analysis struct {
 	// Noteworthy marks a failed report that carries news the ticket must get
 	// even though it already knows the investigation is failing.
 	Noteworthy bool
+	// Short is the model's answer for a person in a hurry, if it gave one.
+	Short *shortAnswer
+	// Post, when set, is sent to Discord instead of RootCause.
+	Post *Post
 }
 
 // Patch is a machine-readable, single-file remediation proposal.

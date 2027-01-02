@@ -147,10 +147,29 @@ class LiveTest(unittest.TestCase):
     def test_context_kind_is_sent_as_the_relay_sends_it(self):
         self.assertIn("Kind: Deployment", self.context_ask({"pod": "p", "kind": "Deployment"}))
 
+    def test_context_annotations_are_sent_as_the_relay_sends_them(self):
+        lines = self.context_ask({"action": "nothing yet", "runbook_url": "u", "resolved_summary": "fine"})
+        for line in ("Action: nothing yet", "Runbook URL: u", "Resolved summary: fine"):
+            self.assertIn(line, lines)
+
     def test_context_alertname_replaces_the_saved_name(self):
         lines = self.context_ask({"alertname": "ExampleAlertName"})
         self.assertIn("Alert: ExampleAlertName", lines)
         self.assertIn("Namespace: ", lines)
+
+    def test_the_relay_question_is_asked(self):
+        self.assertIn("<summary>", "\n".join(self.context_ask({"pod": "p"})))
+
+    def test_short_answer_is_kept_as_ticket_text_without_tool_output(self):
+        reply = (
+            '<summary>\n{"problem": "The disk is full.", "cause": "not found", "unknown": ""}\n</summary>\n\n'
+            '## Evidence\n\n- << {"type": "promql", "tool_name": "x"} >>\n- Usage was 100%.'
+        )
+        _, _, _, _, record = self.run_live({"analysis": reply})
+        self.assertEqual(
+            record["answer"],
+            "## Summary\n\n- Problem: The disk is full.\n- Cause: not found\n\n## Evidence\n\n- Usage was 100%.",
+        )
 
     def test_context_unknown_key_is_refused_before_anything_is_sent(self):
         code, _, err, asks, _ = self.run_live({"analysis": "x"}, context={self.CASE_ID: {"nmespace": "n"}})

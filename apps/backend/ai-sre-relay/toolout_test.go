@@ -1,6 +1,10 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -27,6 +31,26 @@ func TestMoreToolMarkupIsRemoved(t *testing.T) {
 		if got := strings.TrimSpace(stripToolOutput("Before.\n" + in + "\nAfter.")); strings.Join(strings.Fields(got), " ") != "Before. After." {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+func TestShortFieldsCarryNoToolMarkup(t *testing.T) {
+	short, _ := splitShort(`<summary>{"problem":"Down <tool_call>x</tool_call>","cause":"full << {\"type\": \"promql\"} >>"}</summary>`)
+	if short.Problem != "Down" || short.Cause != "full" {
+		t.Fatalf("got %+v", short)
+	}
+}
+
+func TestAReportThatIsOnlyAToolCallIsAskedAgain(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_ = json.NewEncoder(w).Encode(map[string]string{"analysis": "<summary>{\"problem\":\"p\"}</summary>\n<tool_call>x</tool_call>"})
+	}))
+	defer srv.Close()
+	_, err := NewHolmesClient(srv.URL, "m", srv.Client()).Investigate(context.Background(), postAlert())
+	if err == nil || calls != investigateAttempts {
+		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }
 

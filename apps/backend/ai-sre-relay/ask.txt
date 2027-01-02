@@ -1,0 +1,16 @@
+Answer in two parts.
+
+Part 1, first: a short answer for a person who does not know the details and has ten seconds. Write it as valid JSON between the tags, exactly like this:
+<summary>
+{"problem": "", "affected": "", "cause": "", "confidence": "", "evidence": "", "unknown": "", "next_step": ""}
+</summary>
+- problem: one plain sentence saying what is wrong (at most 85 characters)
+- affected: who or what is affected (at most 50 characters)
+- cause: one sentence, or "not found" (at most 110 characters)
+- confidence: "high", "medium" or "low"
+- evidence: what you read that shows the cause, in a few words (at most 45 characters), or ""
+- unknown: one short sentence on what you could not find out (at most 60 characters), or ""
+- next_step: what the person should check or read, or "none" (at most 80 characters). Begin it with Check, Read, Ask or Wait. Never a step that starts, stops, restarts, scales, deletes or changes anything, and no commands: you do not know what work is under way. If a server or program is off, begin with "Check whether planned work is running"
+Use plain words. No addresses, command output or tables in part 1. Do not guess: if you did not read it, say "not found".
+
+Part 2, after the closing tag: the full report for the ticket. Name the evidence for each finding. Do not paste raw tool output.

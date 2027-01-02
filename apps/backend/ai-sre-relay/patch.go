@@ -219,8 +219,9 @@ func (g *PatchGenerator) resolveRepo(p *Patch) bool {
 		p.Repo = g.targets[0]
 		return true
 	}
-	// No target configured: the PR arm is off. The proposal still reaches
-	// Discord, and the boundary check refuses to write it anywhere.
+	// No target configured: the PR arm is off. The proposal is kept on the
+	// ticket, or in the log without a ticket, and the boundary check refuses
+	// to write it anywhere.
 	p.Repo = named
 	return true
 }

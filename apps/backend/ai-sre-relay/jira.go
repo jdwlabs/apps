@@ -50,6 +50,8 @@ type noisyState struct {
 	count    int
 	// failed is set while the ticket already says its investigation failed.
 	failed bool
+	// unsaved is set while the ceiling keeps the latest analysis off the ticket.
+	unsaved bool
 	// used orders eviction when the table is full.
 	used time.Time
 }
@@ -765,6 +767,8 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 	h := sha256.Sum256([]byte(rootCause))
 	switch {
 	case !force && st.count >= maxNoisyCommentsPerTicket:
+		st.unsaved = !st.hasAn || st.analysis != h
+		j.track(key, st)
 		return j.withhold(key, "ticket comment ceiling reached", st.count)
 	case !force && st.hasAn && st.analysis == h:
 		st.failed = false
@@ -777,10 +781,26 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 	if _, err := j.commentOn(ctx, key, header+rootCause); err != nil {
 		return "", err
 	}
-	st.analysis, st.hasAn, st.failed = h, true, false
+	st.analysis, st.hasAn, st.failed, st.unsaved = h, true, false, false
 	st.count++
 	j.track(key, st)
 	return key, nil
+}
+
+// NoteProposal writes a patch that did not become a pull request onto the ticket.
+func (j *JiraClient) NoteProposal(ctx context.Context, key IssueKey, text string) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_, err := j.commentOn(ctx, key, text)
+	return err
+}
+
+// ReportUnsaved reports whether the last analysis for key is not on the ticket
+// because it is full.
+func (j *JiraClient) ReportUnsaved(key IssueKey) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.noisy[key].unsaved
 }
 
 // track stores a ticket's comment state, evicting the least recently used

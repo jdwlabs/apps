@@ -83,6 +83,20 @@ func (p *Pipeline) holdResolve(a Alert) bool {
 	return true
 }
 
+// endedMeanwhile reports whether every instance of a has resolved while being
+// investigated.
+func (p *Pipeline) endedMeanwhile(a Alert) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, one := range instances(a) {
+		inv := p.investigating[one.Fingerprint]
+		if inv == nil || inv.resolve == nil {
+			return false
+		}
+	}
+	return true
+}
+
 // markFiringLocked withdraws a held resolve: the alert has fired since.
 func (p *Pipeline) markFiringLocked(a Alert) {
 	if p.firedSinceStart != nil && len(p.firedSinceStart) < maxTrackedFirings {

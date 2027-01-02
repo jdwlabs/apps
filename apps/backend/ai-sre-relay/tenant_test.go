@@ -246,10 +246,9 @@ func TestDiscordNotifyTagsTenant(t *testing.T) {
 func TestTenantTagCountsTowardDiscordTotal(t *testing.T) {
 	d := NewDiscordNotifier("http://x", "https://j.example", nil, withDiscordTenants(redTenant))
 	pr := PRLink(strings.Repeat("9", 1500))
-	patch := &Patch{Rationale: strings.Repeat("r", 2000)}
 	a := labelled("tenant", "jdwillmsen", "namespace", strings.Repeat("n", 2000), "severity", "critical")
 	total := 0
-	for _, e := range d.buildEmbeds(a, Analysis{RootCause: strings.Repeat("long line\n", 900)}, "OPS-7", &pr, patch) {
+	for _, e := range d.buildEmbeds(a, Analysis{RootCause: strings.Repeat("long line\n", 900)}, "OPS-7", &pr) {
 		total += embedChars(e)
 	}
 	if total > maxEmbedTotal {

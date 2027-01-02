@@ -61,6 +61,26 @@ func failureReason(err error) string {
 	}
 }
 
+// postFailReason is the short class a person reads on a failed investigation.
+func postFailReason(err error) string {
+	var status holmesStatusError
+	var netErr net.Error
+	var urlErr *url.Error
+	var opErr *net.OpError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "timed out"
+	case errors.As(err, &status):
+		return "refused"
+	case errors.Is(err, errAnalysisEmpty), errors.Is(err, errAnalysisToolCall), errors.Is(err, errHolmesResponse):
+		return "no answer"
+	case errors.As(err, &urlErr), errors.As(err, &opErr), errors.Is(err, context.Canceled):
+		return "could not be reached"
+	default:
+		return "could not be reached"
+	}
+}
+
 // failureReport stands in for an analysis: the alert's own facts and why there
 // is nothing more.
 func failureReport(a Alert, reason string) string {
@@ -118,7 +138,7 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		}
 	}
 
-	p.announceFailure(ctx, log, a, issue, missing, reason)
+	p.announceFailure(ctx, log, a, issue, missing, reason, postFailReason(cause), growth)
 }
 
 // markFailed makes the next firing investigate again instead of being skipped
@@ -250,7 +270,7 @@ func investigatorAlert(status string) Alert {
 	return Alert{Status: status, Labels: map[string]string{"alertname": investigatorNoticeName, "severity": "warning"}}
 }
 
-func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, missing []Alert, reason string) {
+func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, missing []Alert, reason, shortReason, growth string) {
 	subjects := []string{string(issue)}
 	where := fmt.Sprintf("%s records the alert.", issue)
 	if len(missing) > 0 {
@@ -279,8 +299,8 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureNoticeTimeout)
 	defer cancel()
-	send := func(to Alert, text string, key IssueKey) bool {
-		if err := p.discord.Notify(nctx, to, Analysis{RootCause: text}, key, nil, nil); err != nil {
+	send := func(to Alert, text string, key IssueKey, post *Post) bool {
+		if err := p.discord.Notify(nctx, to, Analysis{RootCause: text, Post: post}, key, nil, nil); err != nil {
 			log.Error("discord failure notice failed", "err", err)
 			return false
 		}
@@ -289,7 +309,7 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 	if n.start {
 		if !send(investigatorAlert(statusFiring), fmt.Sprintf(
 			"⚠️ Investigations started failing: %s. Affected: %s. %s\n\nAlerts keep getting tickets; further failures are summarised at most every %s.",
-			reason, discordText(a.Name()), where, outageNoticeInterval), issue) {
+			reason, discordText(a.Name()), where, outageNoticeInterval), issue, nil) {
 			p.outage.unsent(n)
 			untold()
 		}
@@ -297,11 +317,17 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 	}
 	if n.summary {
 		if !send(investigatorAlert(statusFiring), fmt.Sprintf(
-			"⚠️ Investigations are still failing: %s. %d failed since %s.", reason, n.failures, stamp(n.since)), "") {
+			"⚠️ Investigations are still failing: %s. %d failed since %s.", reason, n.failures, stamp(n.since)), "", nil) {
 			p.outage.unsent(n)
 		}
 	}
-	if n.alert && !send(a, fmt.Sprintf("⚠️ Investigation failed: %s. %s", reason, where), issue) {
+	// An alert its ticket does not record keeps the longer text, which is then
+	// the only record of it.
+	var post *Post
+	if len(missing) == 0 {
+		post = &Post{Growth: growth, Ended: p.endedMeanwhile(a), Lost: p.dataloss.isDataLoss(a), Failed: true, FailReason: shortReason}
+	}
+	if n.alert && !send(a, fmt.Sprintf("⚠️ Investigation failed: %s. %s", reason, where), issue, post) {
 		untold()
 	}
 }
