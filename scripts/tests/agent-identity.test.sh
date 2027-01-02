@@ -129,13 +129,24 @@ write_commit "$SHA" true "$BAD_LONG" "web-flow" "$HUMAN" "$LONG_AGENT" \
   "human@example.invalid" "GitHub" "noreply@github.com"
 expect_fail "long author name matching the agent" "$HUMAN"
 
+expect_undecodable() {
+  local label="$1" text="$2"
+  if run_check "$HUMAN"; then no "$label" "check passed"
+  elif grep -q "$text" "$TMP/out" "$TMP/err"; then ok "$label"
+  else no "$label" "refused for another reason: $(tr '\n' ' ' <"$TMP/out")"; fi
+}
+
+# Only human identities here: an agent's commit would be refused anyway, and
+# the guard would go untested.
 echo "== a message that cannot be decoded stops the check =="
-printf '%s:false:%%:%s:%s:%s:%s:%s:%s\n' \
-  "$SHA" "$(b64 "$AGENT")" "$(b64 "$AGENT")" "$(b64 "$AGENT")" \
-  "$(b64 "${AGENT}@users.noreply.github.com")" "$(b64 "$AGENT")" \
-  "$(b64 "${AGENT}@users.noreply.github.com")" >"$TMP/commits"
+h=$(b64 "$HUMAN")
+printf '%s:false:%%:%s:%s:%s:%s:%s:%s\n' "$SHA" "$h" "$h" "$h" "$h" "$h" "$h" >"$TMP/commits"
 printf '1\n' >"$TMP/count"
-expect_fail "undecodable commit message" "$HUMAN"
+expect_undecodable "undecodable commit message" "Cannot decode the message"
+
+echo "== an author that cannot be decoded gets no web-flow exemption =="
+printf '%s:true:%s:%s:%%:%s:%s:%s:%s\n' "$SHA" "$h" "$(b64 web-flow)" "$h" "$h" "$h" "$h" >"$TMP/commits"
+expect_undecodable "undecodable author on a web-flow commit" "Cannot decode an author field"
 
 echo "== 50 long good and bad commits =="
 good_miss=0
