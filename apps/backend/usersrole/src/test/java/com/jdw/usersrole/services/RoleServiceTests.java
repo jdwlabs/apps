@@ -107,16 +107,16 @@ class RoleServiceTests {
     void createRole_ShouldCreateAndReturnRole() {
         RoleRequestDTO roleRequestDTO = new RoleRequestDTO("MANAGER", "Manages things");
         when(roleRepository.findByName(anyString())).thenReturn(Optional.empty());
-        when(userService.getUserIdByEmailAddress(anyString())).thenReturn(1L);
         when(roleRepository.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Role createdRole = roleService.createRole(roleRequestDTO, "user@jdw.com");
+        Role createdRole = roleService.createRole(roleRequestDTO, 7L);
 
         assertNotNull(createdRole);
         assertEquals("MANAGER", createdRole.name());
         assertEquals("Manages things", createdRole.description());
         assertEquals(Status.ACTIVE.name(), createdRole.status());
         verify(roleRepository, times(1)).save(any(Role.class));
+        assertEquals(7L, createdRole.modifiedByUserId());
     }
 
     @Test
@@ -125,7 +125,7 @@ class RoleServiceTests {
         when(roleRepository.findByName(anyString())).thenReturn(Optional.of(Role.builder().build()));
 
         ResourceExistsException exception = assertThrows(ResourceExistsException.class,
-                () -> roleService.createRole(roleRequestDTO, "user@jdw.com"));
+                () -> roleService.createRole(roleRequestDTO, 7L));
 
         assertEquals("Role already exists with name MANAGER", exception.getMessage());
     }
@@ -141,16 +141,16 @@ class RoleServiceTests {
         RoleRequestDTO roleRequestDTO = new RoleRequestDTO("MANAGER", "New Description");
 
         when(roleRepository.findById(1L)).thenReturn(Optional.of(existingRole));
-        when(userService.getUserIdByEmailAddress(anyString())).thenReturn(1L);
         when(roleRepository.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Role updatedRole = roleService.updateRole(1L, roleRequestDTO, "user@jdw.com");
+        Role updatedRole = roleService.updateRole(1L, roleRequestDTO, 7L);
 
         assertNotNull(updatedRole);
         assertEquals("MANAGER", updatedRole.name());
         assertEquals("New Description", updatedRole.description());
         assertEquals(existingRole.status(), updatedRole.status());
         verify(roleRepository, times(1)).save(any(Role.class));
+        assertEquals(7L, updatedRole.modifiedByUserId());
     }
 
     @Test
@@ -159,7 +159,7 @@ class RoleServiceTests {
         when(roleRepository.findById(anyLong())).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> roleService.updateRole(1L, roleRequestDTO, "user@jdw.com"));
+                () -> roleService.updateRole(1L, roleRequestDTO, 7L));
 
         assertEquals("Role not found with id 1", exception.getMessage());
     }
@@ -168,7 +168,7 @@ class RoleServiceTests {
     void deleteRole_ShouldDeleteRole_WhenRoleExists() {
         doNothing().when(roleRepository).deleteById(anyLong());
 
-        roleService.deleteRole(1L, "user@jdw.com");
+        roleService.deleteRole(1L, 7L);
 
         verify(roleRepository, times(1)).deleteById(1L);
     }
@@ -177,8 +177,7 @@ class RoleServiceTests {
     void grantUsersToRole_ShouldReturnUpdatedRole() {
         Long roleId = 1L;
         List<Long> userIds = List.of(1L, 2L);
-        String emailAddress = "admin@jdw.com";
-        Long requesterUserId = 1L;
+        Long requesterUserId = 7L;
         Role updatedRole = Role.builder()
                 .id(roleId)
                 .name("ADMIN")
@@ -186,16 +185,15 @@ class RoleServiceTests {
                 .status("ACTIVE")
                 .build();
 
-        when(userService.getUserIdByEmailAddress(emailAddress)).thenReturn(requesterUserId);
         when(roleRepository.findById(roleId)).thenReturn(Optional.of(updatedRole));
         when(roleRepository.grantUsers(any())).thenReturn(updatedRole);
 
-        Role result = roleService.grantUsersToRole(roleId, userIds, emailAddress);
+        Role result = roleService.grantUsersToRole(roleId, userIds, requesterUserId);
 
         assertNotNull(result);
         assertEquals(roleId, result.id());
         assertEquals("ADMIN", result.name());
-        verify(userService, times(1)).getUserIdByEmailAddress(emailAddress);
+        verify(userService).validateAdminRoleRequest(List.of(roleId), requesterUserId);
         verify(roleRepository, times(1)).grantUsers(any());
     }
 
@@ -203,12 +201,11 @@ class RoleServiceTests {
     void grantUsersToRole_ShouldThrowException_WhenRoleNotFound() {
         Long roleId = 1L;
         List<Long> userIds = List.of(1L, 2L);
-        String emailAddress = "admin@jdw.com";
-        when(userService.getUserIdByEmailAddress(emailAddress)).thenReturn(1L);
+        Long requesterUserId = 7L;
         when(roleRepository.findById(roleId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> roleService.grantUsersToRole(roleId, userIds, emailAddress));
+                () -> roleService.grantUsersToRole(roleId, userIds, requesterUserId));
 
         assertEquals("Role not found with id " + roleId, exception.getMessage());
     }
@@ -217,8 +214,7 @@ class RoleServiceTests {
     void revokeUsersFromRole_ShouldReturnUpdatedRole() {
         Long roleId = 1L;
         List<Long> userIds = List.of(1L, 2L);
-        String emailAddress = "admin@jdw.com";
-        Long requesterUserId = 1L;
+        Long requesterUserId = 7L;
         Role updatedRole = Role.builder()
                 .id(roleId)
                 .name("ADMIN")
@@ -226,16 +222,15 @@ class RoleServiceTests {
                 .status("ACTIVE")
                 .build();
 
-        when(userService.getUserIdByEmailAddress(emailAddress)).thenReturn(requesterUserId);
         when(roleRepository.findById(roleId)).thenReturn(Optional.of(updatedRole));
         when(roleRepository.revokeUsers(any())).thenReturn(updatedRole);
 
-        Role result = roleService.revokeUsersFromRole(roleId, userIds, emailAddress);
+        Role result = roleService.revokeUsersFromRole(roleId, userIds, requesterUserId);
 
         assertNotNull(result);
         assertEquals(roleId, result.id());
         assertEquals("ADMIN", result.name());
-        verify(userService, times(1)).getUserIdByEmailAddress(emailAddress);
+        verify(userService).validateAdminRoleRequest(List.of(roleId), requesterUserId);
         verify(roleRepository, times(1)).revokeUsers(any());
     }
 
@@ -243,12 +238,11 @@ class RoleServiceTests {
     void revokeUsersFromRole_ShouldThrowException_WhenRoleNotFound() {
         Long roleId = 1L;
         List<Long> userIds = List.of(1L, 2L);
-        String emailAddress = "admin@jdw.com";
-        when(userService.getUserIdByEmailAddress(emailAddress)).thenReturn(1L);
+        Long requesterUserId = 7L;
         when(roleRepository.findById(roleId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> roleService.revokeUsersFromRole(roleId, userIds, emailAddress));
+                () -> roleService.revokeUsersFromRole(roleId, userIds, requesterUserId));
 
         assertEquals("Role not found with id " + roleId, exception.getMessage());
     }

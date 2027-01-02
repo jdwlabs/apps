@@ -242,30 +242,6 @@ class UserServiceTests {
     }
 
     @Test
-    void getUserIdByEmailAddress_ShouldReturnUserId_WhenUserExists() {
-        User user = User.builder()
-                .id(1L)
-                .emailAddress("user@jdw.com")
-                .build();
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-
-        Long userId = userService.getUserIdByEmailAddress("user@jdw.com");
-
-        assertNotNull(userId);
-        assertEquals(1L, userId);
-    }
-
-    @Test
-    void getUserIdByEmailAddress_ShouldThrowException_WhenUserNotFound() {
-        when(userRepository.findByEmailAddress(anyString())).thenReturn(Optional.empty());
-
-        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.getUserIdByEmailAddress("user@jdw.com"));
-
-        assertEquals("User not found with email address user@jdw.com", exception.getMessage());
-    }
-
-    @Test
     void grantRolesToUser_ShouldReturnUpdatedUser() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);

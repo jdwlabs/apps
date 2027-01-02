@@ -151,6 +151,62 @@ class ActingUserTests {
         assertEquals(ME, saved.getValue().modifiedByUserId());
     }
 
+    @ParameterizedTest
+    @EnumSource(Session.class)
+    void aNewRoleIsRecordedAsTheSignedInUsers(Session change) {
+        signInThen(change);
+        when(roleRepository.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertEquals(201, send(HttpMethod.POST, "/api/roles", Map.of("name", "AUDITOR", "description", "Reads")));
+
+        ArgumentCaptor<Role> saved = ArgumentCaptor.forClass(Role.class);
+        verify(roleRepository).save(saved.capture());
+        assertEquals(ME, saved.getValue().createdByUserId());
+        assertEquals(ME, saved.getValue().modifiedByUserId());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Session.class)
+    void aRoleUpdateIsRecordedAsTheSignedInUsers(Session change) {
+        signInThen(change);
+        when(roleRepository.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertEquals(200, send(HttpMethod.PUT, "/api/roles/" + ROLE,
+                Map.of("name", "MEMBER", "description", "Changed")));
+
+        ArgumentCaptor<Role> saved = ArgumentCaptor.forClass(Role.class);
+        verify(roleRepository).save(saved.capture());
+        assertEquals(ME, saved.getValue().modifiedByUserId());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Session.class)
+    @SuppressWarnings("unchecked")
+    void addingUsersToTheElevatedRoleChecksAndRecordsTheSignedInUser(Session change) {
+        signInThen(change);
+        when(userRepository.hasAnyRole(ME, List.of(1L))).thenReturn(true);
+
+        assertEquals(200, send(HttpMethod.PUT, "/api/roles/1/users/grant", List.of(ME)));
+
+        ArgumentCaptor<List<UserRole>> granted = ArgumentCaptor.forClass(List.class);
+        verify(roleRepository).grantUsers(granted.capture());
+        assertEquals(ME, granted.getValue().getFirst().createdByUserId());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Session.class)
+    @SuppressWarnings("unchecked")
+    void removingUsersFromTheElevatedRoleChecksTheSignedInUser(Session change) {
+        signInThen(change);
+        when(userRepository.hasAnyRole(ME, List.of(1L))).thenReturn(true);
+
+        assertEquals(200, send(HttpMethod.PUT, "/api/roles/1/users/revoke", List.of(ME)));
+
+        ArgumentCaptor<List<UserRole>> revoked = ArgumentCaptor.forClass(List.class);
+        verify(roleRepository).revokeUsers(revoked.capture());
+        assertEquals(ME, revoked.getValue().getFirst().createdByUserId());
+    }
+
     private void signInThen(Session change) {
         Optional<User> afterwards = change == Session.CHANGED
                 ? Optional.empty()

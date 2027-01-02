@@ -145,12 +145,6 @@ public class UserService {
     }
 
     @ExecutionTimeLogger
-    public Long getUserIdByEmailAddress(@NotNull String emailAddress) {
-        log.info("Getting user id with email address: {}", emailAddress);
-        return getUserByEmailAddress(emailAddress).id();
-    }
-
-    @ExecutionTimeLogger
     public User grantRolesToUser(@NotNull Long id, @NotEmpty List<Long> roleIds, @NotNull Long requesterUserId) {
         log.info("Grating roles to user: id={}, roleIds={}, requesterId={}", id, roleIds, requesterUserId);
         validateAdminRoleRequest(roleIds, requesterUserId);
