@@ -92,14 +92,15 @@ tool-call markup are removed.
 **The next step in a post is never the model's.** It is the alert rule's
 `action`, with the web addresses that `runbook_url` would accept; others read
 `(link)`. An action over 220 characters is written whole on the ticket and the
-post points there. Without a ticket it points at the runbook, and without either
-it keeps the opening sentences that fit and every warning, and says that it is
-cut; warnings that do not fit become "do not act yet". Without an action it asks to
+post points there. Where the ticket does not hold it, the post points at the
+runbook, and without one it says not to act yet and to ask an agent for the
+step; no part of it is quoted. Without an action it asks to
 check for planned work when the alert is about something switched off, and
 otherwise leaves it to the agents. A data-loss alert keeps the action and
-always says to check the data; an opened pull request is named with its link
-after the action. With no ticket, no action and no pull request the post asks a person to take
-the alert. The other fields are the model's, read after the same cleaning the
+always says to check the data, also once it stops alerting; an opened pull
+request is named with its link after the action. When the ticket could not be
+written and there is no action and no pull request, the post asks a person to
+have an agent look. The other fields are the model's, read after the same cleaning the
 post uses, and one that holds a command or tells the reader to change something
 is left out (`guard.go`). For a refused cause the post points at the ticket, or
 says that the text could not be checked. The filter refuses when in doubt; it
@@ -115,9 +116,11 @@ mention anyone. Notices about the investigator itself, and the ones naming
 instances that no ticket records, keep their longer form.
 
 When Jira cannot be written, the post says so, without sending the reader to a
-log, and the full report goes to the relay's log, in the `report` field of `report not saved to Jira`. The same
-happens when the ticket has reached its comment limit: the post then says the
-report could not be saved to the ticket. A proposed patch that does not become
+log, and the full report goes to the relay's log, in the `report` field of
+`report not saved to Jira`. A ticket that is known but did not take the report is
+linked, and the post says the report could not be saved to it; the same is said
+when the ticket has reached its comment limit. Otherwise the post says that the
+ticket could not be written, not that there is none. A proposed patch that does not become
 a pull request has its rationale and confidence written on the ticket, or in
 the log when there is none. A ticket that already has a pull request names it,
 once, instead.

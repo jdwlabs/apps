@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -138,26 +139,6 @@ func (r *recordingJira) Upsert(ctx context.Context, a Alert, an Analysis) (Issue
 	return r.fakeJira.Upsert(ctx, a, an)
 }
 
-func TestALongActionWithNowhereToPointIsCutAtASentence(t *testing.T) {
-	got := Post{Short: goodShort()}.text(longRule(false), noTicket, nil)
-	for _, want := range []string{"Next: Open the shop dashboard first. Do not delete the volume.", "Never restart the database.", "(This step is cut short here.)"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("want %q:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, "runbook") || strings.Contains(got, "…") || utf8.RuneCountInString(got) > maxPostRunes {
-		t.Errorf("got:\n%s", got)
-	}
-	if got := (Post{Short: goodShort()}).text(longRule(true), noTicket, nil); !strings.Contains(got, "\nNext: open the runbook.") || !strings.Contains(got, "\nRunbook: https://") {
-		t.Errorf("runbook:\n%s", got)
-	}
-	a := longRule(false)
-	a.Annotations["action"] = strings.Repeat("Do not restart the server now. ", 12)
-	if got := (Post{Short: goodShort()}).text(a, noTicket, nil); !strings.Contains(got, "Next: do not act yet.") || utf8.RuneCountInString(got) > maxPostRunes {
-		t.Errorf("warnings alone:\n%s", got)
-	}
-}
-
 func TestALongActionStaysShortInEveryCase(t *testing.T) {
 	pr := PRLink("https://github.com/example/" + strings.Repeat("r", 60) + "/pull/12345")
 	for bits := range 1 << 7 {
@@ -182,6 +163,13 @@ func TestALongActionStaysShortInEveryCase(t *testing.T) {
 		got := p.text(a, ticket, link)
 		if n := utf8.RuneCountInString(got); n > maxPostRunes {
 			t.Errorf("case %07b: %d characters:\n%s", bits, n, got)
+		}
+		if strings.Contains(got, causeLead) && !strings.Contains(got, "\nThe AI is not sure about this cause.\n") {
+			t.Errorf("case %07b lost the doubt:\n%s", bits, got)
+		}
+		loss := Post{DataLoss: true}.text(a, ticket, nil)
+		if n := utf8.RuneCountInString(loss); n > maxPostRunes {
+			t.Errorf("case %07b: data loss %d characters:\n%s", bits, n, loss)
 		}
 		if link != nil && !strings.Contains(got, string(pr)) {
 			t.Errorf("case %07b lost the link:\n%s", bits, got)
@@ -273,11 +261,128 @@ func TestAnEndedAlertIsNotSaidToBeFiring(t *testing.T) {
 	}
 }
 
-func TestAWrappedWarningIsNotCutInTwo(t *testing.T) {
-	a := longRule(false)
-	a.Annotations["action"] = "Open the dashboard. Do not restart the server\nuntil the backup is done. " + strings.Repeat("Read one more line of the log. ", 8)
-	got := Post{Short: goodShort()}.text(a, noTicket, nil)
-	if !strings.Contains(got, "Do not restart the server until the backup is done.") {
+func TestALongActionWithNowhereToPointIsNotQuoted(t *testing.T) {
+	got := Post{Short: goodShort()}.text(longRule(false), noTicket, nil)
+	want := "\nNext: do not act yet. This rule's first step is too long for a post; ask an agent for it.\n"
+	if !strings.Contains(got, want) || strings.Contains(got, "Open the shop") || strings.Contains(got, "Do not delete") {
 		t.Fatalf("got:\n%s", got)
+	}
+}
+
+// jiraThat answers like a Jira holding OPS-1, or none, whose writes fail.
+func jiraThat(t *testing.T, existing bool, status int) *JiraClient {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case status == 0 || r.Method == http.MethodPost:
+			w.WriteHeader(max(status, http.StatusInternalServerError))
+			if status != 0 {
+				return
+			}
+		case strings.HasSuffix(r.URL.Path, "/search/jql") && existing:
+			_, _ = w.Write([]byte(`{"issues":[{"key":"OPS-1","fields":{"status":{"statusCategory":{"key":"new"}}}}]}`))
+		case strings.HasSuffix(r.URL.Path, "/search/jql"):
+			_, _ = w.Write([]byte(`{"issues":[]}`))
+		default:
+			_, _ = w.Write([]byte(`{"fields":{"status":{"statusCategory":{"key":"new"}}}}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return NewJiraClient(srv.URL, "e", "t", "OPS", "Task", srv.Client())
+}
+
+func TestAPostKeepsTheTicketThatOnlyFailedToTakeTheReport(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
+		d, posts := postHook(t)
+		p := NewPipeline(fakeHolmes{an: Analysis{RootCause: "x", Short: goodShort()}}, fakePatcher{}, jiraThat(t, true, status), &fakeGH{}, d, silentLogger())
+		_ = p.Handle(context.Background(), postAlert())
+		got := posts()[0]
+		if !strings.Contains(got, "/browse/OPS-1)\nThe report could not be saved to the ticket.") || strings.Contains(got, "suggestion") {
+			t.Errorf("%d:\n%s", status, got)
+		}
+		if len(p.active) != 0 {
+			t.Errorf("%d: tracked %v, so a repeat would not retry", status, p.active)
+		}
+
+		d, posts = postHook(t)
+		p = NewPipeline(fakeHolmes{err: errors.New("down")}, fakePatcher{}, jiraThat(t, true, status), &fakeGH{}, d, silentLogger())
+		_ = p.Handle(context.Background(), postAlert())
+		if got := strings.Join(posts(), "\n"); !strings.Contains(got, "OPS-1 could not record this alert") {
+			t.Errorf("%d failed investigation:\n%s", status, got)
+		}
+	}
+}
+
+func TestAPostDoesNotSayThereIsNoTicketWhenItCannotTell(t *testing.T) {
+	for name, jira := range map[string]*JiraClient{
+		"all of jira down": jiraThat(t, false, 0),
+		"create fails":     jiraThat(t, false, http.StatusInternalServerError),
+	} {
+		d, posts := postHook(t)
+		p := NewPipeline(fakeHolmes{an: Analysis{RootCause: "x", Short: goodShort()}}, fakePatcher{}, jira, &fakeGH{}, d, silentLogger())
+		_ = p.Handle(context.Background(), postAlert())
+		got := posts()[0]
+		if !strings.HasSuffix(got, "\nNext: please ask an agent to look at this.\nThe ticket could not be written.") || strings.Contains(got, "no ticket") {
+			t.Errorf("%s:\n%s", name, got)
+		}
+	}
+}
+
+func TestAnEndedAlertIsNotSaidToHaveEndedByItself(t *testing.T) {
+	pr := PRLink(prURL)
+	p := Post{Short: goodShort(), Ended: true}
+	if got := p.text(postAlert(), testLink, nil); !strings.Contains(got, "\nNothing to do, the alert has ended.\n") {
+		t.Errorf("got:\n%s", got)
+	}
+	if got := p.text(postAlert(), testLink, &pr); !strings.Contains(got, "\nThe alert has ended. Next: ") {
+		t.Errorf("got:\n%s", got)
+	}
+}
+
+func TestOnlyAFailedDialIsCalledUnreachable(t *testing.T) {
+	lost := &url.Error{Op: "Post", URL: "u", Err: io.ErrUnexpectedEOF}
+	reset := &url.Error{Op: "Post", URL: "u", Err: &net.OpError{Op: "read", Err: errors.New("reset")}}
+	dns := &url.Error{Op: "Post", URL: "u", Err: &net.DNSError{Err: "no such host"}}
+	for _, err := range []error{lost, reset} {
+		if got := postFailReason(err); got != "the connection was lost" {
+			t.Errorf("%v: %q", err, got)
+		}
+		if got := failureReason(err); strings.Contains(got, "could not be reached") {
+			t.Errorf("%v: %q", err, got)
+		}
+	}
+	if got := postFailReason(dns); got != "could not be reached" {
+		t.Errorf("dns: %q", got)
+	}
+}
+
+func TestTheLocationGoesBeforeTheDoubt(t *testing.T) {
+	a := postAlert()
+	a.Labels["pod"], a.Labels["namespace"] = strings.Repeat("p", 60), strings.Repeat("n", 60)
+	a.Annotations["summary"] = strings.Repeat("word ", 23) + "end."
+	a.Annotations["action"] = strings.Repeat("step ", 39) + "end."
+	short := goodShort()
+	short.Affected = "the shop"
+	short.Cause = strings.Repeat("full ", 21) + "disk."
+	got := Post{Short: short}.text(a, testLink, nil)
+	if !strings.Contains(got, "\nThe AI is not sure about this cause.\n") || strings.Contains(got, "Where:") {
+		t.Fatalf("%d:\n%s", utf8.RuneCountInString(got), got)
+	}
+}
+
+func TestTheDataLossResolvePostKeepsTheRulesAction(t *testing.T) {
+	a := postAlert()
+	a.Annotations["action"] = "Do not restart the server; restore first."
+	got := Post{DataLoss: true}.text(a, testLink, nil)
+	if !strings.Contains(got, "\nNext: Do not restart the server; restore first. Then check that the data is restored and close the ticket.\n") {
+		t.Errorf("got:\n%s", got)
+	}
+	got = Post{DataLoss: true}.text(longRule(true), testLink, nil)
+	if !strings.Contains(got, "\nNext: open the runbook.") || !strings.Contains(got, "\nRunbook: https://") {
+		t.Errorf("long:\n%s", got)
+	}
+	got = Post{DataLoss: true}.text(longRule(false), testLink, nil)
+	if !strings.Contains(got, "\nNext: do not act yet.") || strings.Contains(got, "on the ticket") {
+		t.Errorf("long, no runbook:\n%s", got)
 	}
 }

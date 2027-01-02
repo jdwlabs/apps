@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +34,14 @@ const (
 // rather than any one alert.
 const investigatorNoticeName = "AI-SRE investigations"
 
+// neverConnected reports a request that reached no one: a name that did not
+// resolve or a connection that was not made.
+func neverConnected(err error) bool {
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	return errors.As(err, &dnsErr) || errors.As(err, &opErr) && opErr.Op == "dial"
+}
+
 // failureReason names why an investigation failed. It is a fixed vocabulary on
 // purpose: the error text carries internal URLs and whatever an upstream chose
 // to put in them, and this string is published to Jira and Discord.
@@ -52,8 +61,10 @@ func failureReason(err error) string {
 		return "the investigator returned no usable answer"
 	case errors.Is(err, errHolmesResponse):
 		return "the investigator's response could not be read"
-	case errors.As(err, &urlErr), errors.As(err, &opErr):
+	case neverConnected(err):
 		return "the investigator could not be reached (connection error)"
+	case errors.As(err, &urlErr), errors.As(err, &opErr):
+		return "the connection to the investigator was lost"
 	default:
 		// The transport errors above cover a dead service; anything else is
 		// only safe to describe by pointing at the log.
@@ -80,8 +91,10 @@ func postFailReason(err error) string {
 		return "no answer"
 	case errors.Is(err, errHolmesResponse):
 		return "its answer could not be read"
-	case errors.As(err, &urlErr), errors.As(err, &opErr):
+	case neverConnected(err):
 		return "could not be reached"
+	case errors.As(err, &urlErr), errors.As(err, &opErr):
+		return "the connection was lost"
 	default:
 		return "an unexpected error"
 	}
@@ -130,10 +143,11 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 	defer jcancel()
 	issue, err := p.jira.Upsert(jctx, a, Analysis{RootCause: report, Failed: true, Noteworthy: growth != ""})
 	missing := instances(a)
+	var failed IssueKey
 	if err != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed for a failed investigation", "err", err)
-		issue = ""
+		failed, issue = issue, ""
 	} else {
 		// A baseline moves only when the new value was written on the ticket.
 		p.remember(a, issue, growth == "")
@@ -147,7 +161,7 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		}
 	}
 
-	p.announceFailure(ctx, log, a, issue, missing, reason, postFailReason(cause), growth)
+	p.announceFailure(ctx, log, a, cmp.Or(issue, failed), missing, reason, postFailReason(cause), growth)
 }
 
 // markFailed makes the next firing investigate again instead of being skipped

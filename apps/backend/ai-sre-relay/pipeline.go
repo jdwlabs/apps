@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -986,12 +987,15 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 		an.RootCause = growth + "\n\n" + an.RootCause
 	}
 
-	var issue IssueKey
+	// failed is a ticket that is there but did not take the report. Only the
+	// post names it: tracking it would turn the next notification into a repeat.
+	var issue, failed IssueKey
 	var unsaved bool
 	if k, jerr := p.jira.Upsert(ctx, a, an); jerr != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed", "err", jerr)
-		// With no ticket the log is the report's only copy.
+		// The log is now the report's only copy.
+		failed, unsaved = k, k != ""
 		log.Warn("report not saved to Jira; full report follows", "report", an.RootCause)
 		p.recordUnfiled(ctx, log, a, closed)
 	} else {
@@ -1084,7 +1088,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 
 	msg := an
 	msg.Post = &Post{Short: an.Short, Growth: growth, Ended: p.endedMeanwhile(a), Lost: p.dataloss.isDataLoss(a), Unsaved: unsaved, HasReport: true}
-	if derr := p.discord.Notify(ctx, a, msg, issue, prLink, patch); derr != nil {
+	if derr := p.discord.Notify(ctx, a, msg, cmp.Or(issue, failed), prLink, patch); derr != nil {
 		log.Error("discord notify failed", "err", derr)
 	}
 	return nil

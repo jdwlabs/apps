@@ -199,6 +199,9 @@ func (j *JiraClient) do(ctx context.Context, method, path string, body any) (*ht
 // condition re-firing after a human closed the ticket means "resolved for
 // now", not "never contact again": a Done fingerprint match is reopened
 // rather than duplicated.
+//
+// An error comes with the key when the alert's ticket is known and only the
+// read or write on it failed. Only a message to a person may use that key.
 func (j *JiraClient) Upsert(ctx context.Context, a Alert, an Analysis) (IssueKey, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -214,7 +217,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 	if key, ok := j.known[j.label(a)]; ok {
 		done, err := j.isDone(ctx, key)
 		if err != nil {
-			return "", err
+			return key, err
 		}
 		return j.updateIssue(ctx, key, a, an, done)
 	}
@@ -347,19 +350,19 @@ func (j *JiraClient) isDone(ctx context.Context, key IssueKey) (bool, error) {
 }
 
 func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, a Alert, an Analysis, done bool) (IssueKey, error) {
+	var header string
 	if done {
 		if err := j.reopen(ctx, key); err != nil {
-			return "", err
+			return key, err
 		}
 		// What the closed ticket carried does not count towards the reopened
 		// one, even if the reopening comment fails and is retried.
 		j.forgetFailures(key)
-	}
-	if done {
 		// A reopen is a lifecycle event and always explains itself.
-		return j.comment(ctx, key, a, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an, true)
+		header = "🔁 Alert re-fired after this ticket was closed; reopening.\n\n"
 	}
-	return j.comment(ctx, key, a, "", an, false)
+	_, err := j.comment(ctx, key, a, header, an, done)
+	return key, err
 }
 
 // IsOpen reports whether an issue is still actionable. It reads the issue
@@ -584,7 +587,8 @@ func (j *JiraClient) FindOpenByFingerprint(ctx context.Context, a Alert) (IssueK
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func (j *JiraClient) groupInto(ctx context.Context, key IssueKey, a Alert, an Analysis) (IssueKey, error) {
-	return j.comment(ctx, key, a, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
+	_, err := j.comment(ctx, key, a, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
+	return key, err
 }
 
 // withhold records a comment that was deliberately not posted. It is not an

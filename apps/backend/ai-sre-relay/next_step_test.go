@@ -56,7 +56,7 @@ func TestWithoutAnActionTheStepIsTheRelays(t *testing.T) {
 		"off, ticket full": {down, testLink, Post{Short: goodShort(), Unsaved: true}, checkWork},
 		"no usable answer": {down, testLink, Post{}, noAnswer},
 		"lost data":        {down, testLink, Post{Short: goodShort(), Lost: true}, "Next: check that the data is restored."},
-		"ended":            {down, testLink, Post{Short: goodShort(), Ended: true}, "Nothing to do, it ended by itself."},
+		"ended":            {down, testLink, Post{Short: goodShort(), Ended: true}, "Nothing to do, the alert has ended."},
 	} {
 		if got := tc.post.text(tc.a, tc.link, nil); !strings.Contains(got, "\n"+tc.want+"\n") {
 			t.Errorf("%s: want %q:\n%s", name, tc.want, got)

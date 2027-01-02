@@ -40,8 +40,9 @@ The saved answers were given to the earlier, one-line question. The relay now
 asks for a short answer and a full report (`../ask.txt`). The 3 of 15 is
 therefore a baseline for the old question only: replay does not change, and
 says nothing about how well the new question does. A live run grades what the
-ticket would hold, the short answer included; no live run has been made with the
-new question.
+ticket would hold, the short answer included. No graded live run has been made
+with the new question: five questions were asked of the real model and all five
+answers came back in the new form, ungraded.
 
 ## How the cases were chosen
 

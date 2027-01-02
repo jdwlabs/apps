@@ -123,7 +123,7 @@ func TestPostSaysCauseNotFoundAndEnded(t *testing.T) {
 		}
 	}
 	got = Post{Short: short, Ended: true}.text(postAlert(), testLink, nil)
-	if !strings.Contains(got, "\nNothing to do, it ended by itself.\n") {
+	if !strings.Contains(got, "\nNothing to do, the alert has ended.\n") {
 		t.Errorf("got:\n%s", got)
 	}
 }
@@ -251,7 +251,7 @@ func TestPostNamesThePullRequest(t *testing.T) {
 		}
 	}
 	got := Post{Short: goodShort(), Ended: true}.text(ruled(), testLink, &pr)
-	if !strings.Contains(got, "It ended by itself. Next: nothing yet. A fix is proposed: "+string(pr)) {
+	if !strings.Contains(got, "The alert has ended. Next: nothing yet. A fix is proposed: "+string(pr)) {
 		t.Errorf("ended:\n%s", got)
 	}
 	bare := postAlert()
@@ -319,7 +319,7 @@ func TestWithJiraDownTheFullReportIsInTheLogAndThePostSaysSo(t *testing.T) {
 	if got != report {
 		t.Fatalf("logged %d bytes of %d", len(got), len(report))
 	}
-	if !strings.Contains(string(sent), "No ticket could be written.") {
+	if !strings.Contains(string(sent), "The ticket could not be written.") {
 		t.Fatalf("post = %s", sent)
 	}
 }
