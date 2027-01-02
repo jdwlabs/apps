@@ -67,12 +67,6 @@ public class UserService {
         return createUser(userDTO, 1L);
     }
 
-    public User createUser(@NotNull @Valid UserRequestDTO userDTO, @NotNull String emailAddress) {
-        log.info("Creating user: user={}, requester={}", userDTO.emailAddress(), emailAddress);
-        Long userId = getUserIdByEmailAddress(emailAddress);
-        return createUser(userDTO, userId);
-    }
-
     @ExecutionTimeLogger
     public User createUser(@NotNull @Valid UserRequestDTO userDTO, @NotNull Long userId) {
         log.info("Creating user: user={}, requesterId={}", userDTO.emailAddress(), userId);
@@ -95,11 +89,10 @@ public class UserService {
     }
 
     @ExecutionTimeLogger
-    public User updateUser(@NotNull Long id, @Valid UserUpdateRequestDTO userDTO, @NotNull String emailAddress) {
+    public User updateUser(@NotNull Long id, @Valid UserUpdateRequestDTO userDTO, @NotNull Long requesterUserId) {
         User currentUser = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id " + id));
-        User requester = getUserByEmailAddress(emailAddress);
-        Long userId = requester.id();
+        User requester = getUserById(requesterUserId);
         confirmCurrentPassword(requester, id, userDTO.currentPassword());
         Timestamp currentTime = Timestamp.from(Instant.now());
         User updatedUser = User.builder()
@@ -111,7 +104,7 @@ public class UserService {
                 .profile(currentUser.profile())
                 .createdByUserId(currentUser.createdByUserId())
                 .createdTime(currentUser.createdTime())
-                .modifiedByUserId(userId)
+                .modifiedByUserId(requesterUserId)
                 .modifiedTime(currentTime)
                 .build();
         return userRepository.save(updatedUser);
@@ -146,8 +139,8 @@ public class UserService {
     }
 
     @ExecutionTimeLogger
-    public void deleteUser(@NotNull Long id, @NotNull String emailAddress) {
-        log.info("Deleting user: id={}, requester={}", id, emailAddress);
+    public void deleteUser(@NotNull Long id, @NotNull Long requesterUserId) {
+        log.info("Deleting user: id={}, requesterId={}", id, requesterUserId);
         userRepository.deleteById(id);
     }
 
@@ -158,18 +151,16 @@ public class UserService {
     }
 
     @ExecutionTimeLogger
-    public User grantRolesToUser(@NotNull Long id, @NotEmpty List<Long> roleIds, @NotNull String emailAddress) {
-        log.info("Grating roles to user: id={}, roleIds={}, requester={}", id, roleIds, emailAddress);
-        Long requesterUserId = getUserIdByEmailAddress(emailAddress);
+    public User grantRolesToUser(@NotNull Long id, @NotEmpty List<Long> roleIds, @NotNull Long requesterUserId) {
+        log.info("Grating roles to user: id={}, roleIds={}, requesterId={}", id, roleIds, requesterUserId);
         validateAdminRoleRequest(roleIds, requesterUserId);
         List<UserRole> userRoleList = buildUserRoleList(id, roleIds, requesterUserId);
         return userRepository.grantRoles(userRoleList);
     }
 
     @ExecutionTimeLogger
-    public User revokeRolesFromUser(@NotNull Long id, @NotEmpty List<Long> roleIds, @NotNull String emailAddress) {
-        log.info("Revoking roles from user: id={}, roleIds={}, requester={}", id, roleIds, emailAddress);
-        Long requesterUserId = getUserIdByEmailAddress(emailAddress);
+    public User revokeRolesFromUser(@NotNull Long id, @NotEmpty List<Long> roleIds, @NotNull Long requesterUserId) {
+        log.info("Revoking roles from user: id={}, roleIds={}, requesterId={}", id, roleIds, requesterUserId);
         validateAdminRoleRequest(roleIds, requesterUserId);
         List<UserRole> userRoleList = buildUserRoleList(id, roleIds, requesterUserId);
         return userRepository.revokeRoles(userRoleList);

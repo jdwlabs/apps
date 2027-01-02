@@ -37,6 +37,8 @@ import static org.mockito.Mockito.*;
 @Tag("fast")
 @Tag("unit")
 class ProfileServiceTests {
+    private static final long REQUESTER_ID = 7L;
+
     @Mock
     private ProfileRepository profileRepository;
     @Mock
@@ -188,14 +190,13 @@ class ProfileServiceTests {
         User user = mock(User.class);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(profileRepository.findByUserId(1L)).thenReturn(Optional.empty());
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
-        Profile createdProfile = profileService.createProfile(profileCreateRequestDTO, "user@jdw.com");
+        Profile createdProfile = profileService.createProfile(profileCreateRequestDTO, REQUESTER_ID);
 
         assertNotNull(createdProfile);
         verify(profileRepository, times(1)).save(any(Profile.class));
+        verify(profileRepository).save(argThat(saved -> saved.modifiedByUserId() == REQUESTER_ID));
     }
 
     @Test
@@ -203,32 +204,27 @@ class ProfileServiceTests {
         when(userRepository.findById(1L)).thenReturn(Optional.of(mock(User.class)));
         when(profileRepository.findByUserId(1L)).thenReturn(Optional.of(profile));
 
-        assertThrows(ResourceExistsException.class, () -> profileService.createProfile(profileCreateRequestDTO, "user@jdw.com"));
+        assertThrows(ResourceExistsException.class, () -> profileService.createProfile(profileCreateRequestDTO, REQUESTER_ID));
     }
 
     @Test
     void updateProfileById_shouldUpdateProfile_whenProfileExists() {
-        User user = mock(User.class);
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
-        Profile updatedProfile = profileService.updateProfileById(1L, profileUpdateRequestDTO, "user@jdw.com");
+        Profile updatedProfile = profileService.updateProfileById(1L, profileUpdateRequestDTO, REQUESTER_ID);
 
         assertNotNull(updatedProfile);
         verify(profileRepository, times(1)).save(any(Profile.class));
+        verify(profileRepository).save(argThat(saved -> saved.modifiedByUserId() == REQUESTER_ID));
     }
 
     @Test
     void updateProfileByUserId_shouldUpdateProfile_whenProfileExists() {
-        User user = mock(User.class);
         when(profileRepository.findByUserId(1L)).thenReturn(Optional.of(profile));
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
         when(profileRepository.save(any(Profile.class))).thenReturn(profile);
 
-        Profile updatedProfile = profileService.updateProfileByUserId(1L, profileUpdateRequestDTO, "user@jdw.com");
+        Profile updatedProfile = profileService.updateProfileByUserId(1L, profileUpdateRequestDTO, REQUESTER_ID);
 
         assertNotNull(updatedProfile);
         verify(profileRepository, times(1)).save(any(Profile.class));
@@ -238,7 +234,7 @@ class ProfileServiceTests {
     void deleteProfileById_shouldDeleteProfile_whenProfileExists() {
         doNothing().when(profileRepository).deleteById(1L);
 
-        profileService.deleteProfileById(1L, "user@jdw.com");
+        profileService.deleteProfileById(1L, REQUESTER_ID);
 
         verify(profileRepository, times(1)).deleteById(1L);
     }
@@ -247,20 +243,17 @@ class ProfileServiceTests {
     void deleteProfileByUserId_shouldDeleteProfile_whenProfileExists() {
         doNothing().when(profileRepository).deleteByUserId(1L);
 
-        profileService.deleteProfileByUserId(1L, "user@jdw.com");
+        profileService.deleteProfileByUserId(1L, REQUESTER_ID);
 
         verify(profileRepository, times(1)).deleteByUserId(1L);
     }
 
     @Test
     void addAddress_shouldAddAddress_whenProfileExists() {
-        User user = mock(User.class);
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.saveAddress(any(Address.class))).thenReturn(profile);
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
 
-        Profile updatedProfile = profileService.addAddress(1L, addressRequestDTO, "user@jdw.com");
+        Profile updatedProfile = profileService.addAddress(1L, addressRequestDTO, REQUESTER_ID);
 
         assertNotNull(updatedProfile);
         verify(profileRepository, times(1)).saveAddress(any(Address.class));
@@ -270,7 +263,7 @@ class ProfileServiceTests {
     void addAddress_shouldThrowResourceNotFoundException_whenProfileDoesNotExist() {
         when(profileRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> profileService.addAddress(1L, addressRequestDTO, "user@jdw.com"));
+        assertThrows(ResourceNotFoundException.class, () -> profileService.addAddress(1L, addressRequestDTO, REQUESTER_ID));
     }
 
     @Test
@@ -280,14 +273,11 @@ class ProfileServiceTests {
                 .firstName("John")
                 .addresses(Set.of(address))
                 .build();
-        User user = mock(User.class);
 
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(profileRepository.saveAddress(any(Address.class))).thenReturn(profile);
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
 
-        Profile updatedProfile = profileService.updateAddress(1L, 1L, addressRequestDTO, "user@jdw.com");
+        Profile updatedProfile = profileService.updateAddress(1L, 1L, addressRequestDTO, REQUESTER_ID);
 
         assertNotNull(updatedProfile);
         verify(profileRepository, times(1)).saveAddress(any(Address.class));
@@ -297,7 +287,7 @@ class ProfileServiceTests {
     void updateAddress_shouldThrowResourceNotFoundException_whenProfileDoesNotExist() {
         when(profileRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> profileService.updateAddress(1L, 1L, addressRequestDTO, "user@jdw.com"));
+        assertThrows(ResourceNotFoundException.class, () -> profileService.updateAddress(1L, 1L, addressRequestDTO, REQUESTER_ID));
     }
 
     @Test
@@ -310,14 +300,14 @@ class ProfileServiceTests {
 
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
 
-        assertThrows(ResourceNotFoundException.class, () -> profileService.updateAddress(1L, 1L, addressRequestDTO, "user@jdw.com"));
+        assertThrows(ResourceNotFoundException.class, () -> profileService.updateAddress(1L, 1L, addressRequestDTO, REQUESTER_ID));
     }
 
     @Test
     void deleteAddress_shouldDeleteAddress_whenAddressBelongsToProfile() {
         when(profileRepository.deleteAddress(1L, 1L)).thenReturn(true);
 
-        profileService.deleteAddress(1L, 1L, "user@jdw.com");
+        profileService.deleteAddress(1L, 1L, REQUESTER_ID);
 
         verify(profileRepository, times(1)).deleteAddress(1L, 1L);
     }
@@ -326,7 +316,7 @@ class ProfileServiceTests {
     void deleteAddress_shouldThrowResourceNotFoundException_whenAddressBelongsToAnotherProfile() {
         when(profileRepository.deleteAddress(1L, 99L)).thenReturn(false);
 
-        assertThrows(ResourceNotFoundException.class, () -> profileService.deleteAddress(1L, 99L, "user@jdw.com"));
+        assertThrows(ResourceNotFoundException.class, () -> profileService.deleteAddress(1L, 99L, REQUESTER_ID));
 
         verify(profileRepository, times(1)).deleteAddress(1L, 99L);
     }
@@ -357,17 +347,15 @@ class ProfileServiceTests {
 
     @Test
     void addIcon_shouldAddIcon_whenIconDoesNotExist() throws IOException {
-        User user = mock(User.class);
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(multipartFile.getBytes()).thenReturn(new byte[]{});
         when(profileRepository.saveIcon(any(ProfileIcon.class))).thenReturn(profile);
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
 
-        Profile updatedProfile = profileService.addIcon(1L, multipartFile, "user@jdw.com");
+        Profile updatedProfile = profileService.addIcon(1L, multipartFile, REQUESTER_ID);
 
         assertNotNull(updatedProfile);
         verify(profileRepository, times(1)).saveIcon(any(ProfileIcon.class));
+        verify(profileRepository).saveIcon(argThat(saved -> saved.modifiedByUserId() == REQUESTER_ID));
     }
 
     @Test
@@ -379,7 +367,7 @@ class ProfileServiceTests {
 
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
 
-        assertThrows(ResourceExistsException.class, () -> profileService.addIcon(1L, multipartFile, "user@jdw.com"));
+        assertThrows(ResourceExistsException.class, () -> profileService.addIcon(1L, multipartFile, REQUESTER_ID));
     }
 
     @Test
@@ -387,7 +375,7 @@ class ProfileServiceTests {
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(multipartFile.getBytes()).thenThrow(IOException.class);
 
-        assertThrows(IconUploadException.class, () -> profileService.addIcon(1L, multipartFile, "user@jdw.com"));
+        assertThrows(IconUploadException.class, () -> profileService.addIcon(1L, multipartFile, REQUESTER_ID));
     }
 
     @Test
@@ -396,15 +384,12 @@ class ProfileServiceTests {
                 .id(1L)
                 .icon(profileIcon)
                 .build();
-        User user = mock(User.class);
 
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(multipartFile.getBytes()).thenReturn(new byte[]{});
         when(profileRepository.saveIcon(any(ProfileIcon.class))).thenReturn(profile);
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-        when(user.id()).thenReturn(1L);
 
-        Profile updatedProfile = profileService.updateIcon(1L, multipartFile, "user@jdw.com");
+        Profile updatedProfile = profileService.updateIcon(1L, multipartFile, REQUESTER_ID);
 
         assertNotNull(updatedProfile);
         verify(profileRepository, times(1)).saveIcon(any(ProfileIcon.class));
@@ -414,7 +399,7 @@ class ProfileServiceTests {
     void updateIcon_shouldThrowResourceNotFoundException_whenProfileDoesNotExist() {
         when(profileRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> profileService.updateIcon(1L, multipartFile, "user@jdw.com"));
+        assertThrows(ResourceNotFoundException.class, () -> profileService.updateIcon(1L, multipartFile, REQUESTER_ID));
     }
 
     @Test
@@ -427,31 +412,15 @@ class ProfileServiceTests {
         when(profileRepository.findById(1L)).thenReturn(Optional.of(profile));
         when(multipartFile.getBytes()).thenThrow(IOException.class);
 
-        assertThrows(IconUploadException.class, () -> profileService.updateIcon(1L, multipartFile, "user@jdw.com"));
+        assertThrows(IconUploadException.class, () -> profileService.updateIcon(1L, multipartFile, REQUESTER_ID));
     }
 
     @Test
     void deleteIcon_shouldDeleteIcon_whenProfileExists() {
         doNothing().when(profileRepository).deleteIconById(1L);
 
-        profileService.deleteIcon(1L, "user@jdw.com");
+        profileService.deleteIcon(1L, REQUESTER_ID);
 
         verify(profileRepository, times(1)).deleteIconById(1L);
-    }
-
-    @Test
-    void getUserIdByEmailAddress_shouldReturnUserId_whenUserExists() {
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(mock(User.class)));
-
-        profileService.getUserIdByEmailAddress("user@jdw.com");
-
-        verify(userRepository, times(1)).findByEmailAddress("user@jdw.com");
-    }
-
-    @Test
-    void getUserIdByEmailAddress_shouldThrowResourceNotFoundException_whenUserDoesNotExist() {
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.empty());
-
-        assertThrows(ResourceNotFoundException.class, () -> profileService.getUserIdByEmailAddress("user@jdw.com"));
     }
 }

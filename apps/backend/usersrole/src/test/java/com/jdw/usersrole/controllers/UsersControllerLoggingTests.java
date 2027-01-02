@@ -6,7 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.jdw.usersrole.dtos.UserRequestDTO;
 import com.jdw.usersrole.models.User;
-import com.jdw.usersrole.services.JwtService;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.services.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,12 +29,14 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 @Tag("unit")
 class UsersControllerLoggingTests {
+    private static final long REQUESTER_ID = 7L;
+
     private static final String KNOWN_PASSWORD = "S3cr3t-Pass!23";
 
     @Mock
     private UserService userService;
     @Mock
-    private JwtService jwtService;
+    private SecurityUser requester;
     @InjectMocks
     private UsersController usersController;
 
@@ -61,10 +63,10 @@ class UsersControllerLoggingTests {
     @Test
     void createUser_neverLogsTheCleartextPasswordAtTrace() {
         UserRequestDTO userRequestDTO = new UserRequestDTO("user@jdw.com", KNOWN_PASSWORD);
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("admin@jdw.com");
-        when(userService.createUser(any(UserRequestDTO.class), any(String.class))).thenReturn(buildMockUser());
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(userService.createUser(any(UserRequestDTO.class), any(Long.class))).thenReturn(buildMockUser());
 
-        usersController.createUser(userRequestDTO, "Bearer token");
+        usersController.createUser(userRequestDTO, "Bearer token", requester);
 
         List<String> messages = loggedMessages();
         assertFalse(messages.stream().anyMatch(message -> message.contains(KNOWN_PASSWORD)),

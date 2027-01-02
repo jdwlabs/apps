@@ -1,7 +1,6 @@
 package com.jdw.usersrole.controllers;
 
 import com.jdw.usersrole.models.SecurityUser;
-import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.ProfileService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +22,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -41,7 +39,7 @@ class ProfileAddressAuthorizationTests {
     private static final long TARGET_PROFILE_ID = 1L;
     private static final long TARGET_ADDRESS_ID = 10L;
     private static final long OTHER_PROFILE_ID = 2L;
-    private static final String REQUESTER = "user@jdw.com";
+    private static final long REQUESTER_ID = 7L;
 
     @Configuration
     @EnableMethodSecurity
@@ -52,13 +50,8 @@ class ProfileAddressAuthorizationTests {
         }
 
         @Bean
-        JwtService jwtService() {
-            return mock(JwtService.class);
-        }
-
-        @Bean
-        ProfilesController profilesController(ProfileService profileService, JwtService jwtService) {
-            return new ProfilesController(profileService, jwtService);
+        ProfilesController profilesController(ProfileService profileService) {
+            return new ProfilesController(profileService);
         }
     }
 
@@ -66,13 +59,11 @@ class ProfileAddressAuthorizationTests {
     private ProfilesController profilesController;
     @Autowired
     private ProfileService profileService;
-    @Autowired
-    private JwtService jwtService;
 
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        reset(profileService, jwtService);
+        reset(profileService);
     }
 
     @BeforeEach
@@ -80,40 +71,40 @@ class ProfileAddressAuthorizationTests {
         SecurityContextHolder.clearContext();
     }
 
-    private void authenticate(Long principalProfileId, String authority) {
+    private SecurityUser authenticate(Long principalProfileId, String authority) {
         SecurityUser principal = mock(SecurityUser.class);
         when(principal.getProfileId()).thenReturn(principalProfileId);
+        when(principal.getUserId()).thenReturn(REQUESTER_ID);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 principal, null, List.of(new SimpleGrantedAuthority(authority))));
+        return principal;
     }
 
     @Test
     void deleteAddress_shouldBePermitted_forAnAdministratorTargetingAnotherProfile() {
-        authenticate(OTHER_PROFILE_ID, "ADMIN");
-        when(jwtService.getEmailAddress(anyString())).thenReturn(REQUESTER);
+        SecurityUser principal = authenticate(OTHER_PROFILE_ID, "ADMIN");
 
-        profilesController.deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, "Bearer token");
+        profilesController.deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, "Bearer token", principal);
 
-        verify(profileService).deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, REQUESTER);
+        verify(profileService).deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, REQUESTER_ID);
     }
 
     @Test
     void deleteAddress_shouldBePermitted_forTheOwnerOfTheProfileInThePath() {
-        authenticate(TARGET_PROFILE_ID, "USER");
-        when(jwtService.getEmailAddress(anyString())).thenReturn(REQUESTER);
+        SecurityUser principal = authenticate(TARGET_PROFILE_ID, "USER");
 
-        profilesController.deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, "Bearer token");
+        profilesController.deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, "Bearer token", principal);
 
-        verify(profileService).deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, REQUESTER);
+        verify(profileService).deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, REQUESTER_ID);
     }
 
     @Test
     void deleteAddress_shouldBeDenied_forANonAdministratorWhoDoesNotOwnTheProfile() {
-        authenticate(OTHER_PROFILE_ID, "USER");
+        SecurityUser principal = authenticate(OTHER_PROFILE_ID, "USER");
 
         assertThrows(AccessDeniedException.class,
-                () -> profilesController.deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, "Bearer token"));
+                () -> profilesController.deleteAddress(TARGET_PROFILE_ID, TARGET_ADDRESS_ID, "Bearer token", principal));
 
-        verify(profileService, never()).deleteAddress(anyLong(), anyLong(), anyString());
+        verify(profileService, never()).deleteAddress(anyLong(), anyLong(), anyLong());
     }
 }

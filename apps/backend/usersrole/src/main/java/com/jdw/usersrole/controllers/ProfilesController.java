@@ -4,7 +4,7 @@ import com.jdw.usersrole.dtos.AddressRequestDTO;
 import com.jdw.usersrole.dtos.ProfileCreateRequestDTO;
 import com.jdw.usersrole.dtos.ProfileUpdateRequestDTO;
 import com.jdw.usersrole.models.Profile;
-import com.jdw.usersrole.services.JwtService;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.services.ProfileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -22,9 +23,9 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/profiles")
 @Slf4j
+// The Authorization header is declared on writes only because the published contract lists it.
 public class ProfilesController {
     private final ProfileService profileService;
-    private final JwtService jwtService;
 
     @PreAuthorize("hasAuthority('ADMIN')")
     @GetMapping
@@ -54,10 +55,10 @@ public class ProfilesController {
     @PreAuthorize("hasAuthority('ADMIN') or #profile.userId() == authentication.principal.getUserId()")
     @PostMapping
     public ResponseEntity<Profile> createProfile(@Valid @RequestBody ProfileCreateRequestDTO profile,
-                                                 @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                 @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                 @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Creating profile {}", profile);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile createdProfile = profileService.createProfile(profile, emailAddress);
+        Profile createdProfile = profileService.createProfile(profile, requester.getUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(createdProfile);
     }
 
@@ -65,10 +66,10 @@ public class ProfilesController {
     @PutMapping("/{profileId}")
     public ResponseEntity<Profile> updateProfileById(@PathVariable Long profileId,
                                                      @Valid @RequestBody ProfileUpdateRequestDTO profile,
-                                                     @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                     @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                     @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Updating profile with id {}", profileId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile updatedProfile = profileService.updateProfileById(profileId, profile, emailAddress);
+        Profile updatedProfile = profileService.updateProfileById(profileId, profile, requester.getUserId());
         return ResponseEntity.ok(updatedProfile);
     }
 
@@ -76,30 +77,30 @@ public class ProfilesController {
     @PutMapping("/by-user/{userId}")
     public ResponseEntity<Profile> updateProfileByUserId(@PathVariable Long userId,
                                                          @Valid @RequestBody ProfileUpdateRequestDTO profile,
-                                                         @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                         @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                         @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Updating profile with user id {}", userId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile updatedProfile = profileService.updateProfileByUserId(userId, profile, emailAddress);
+        Profile updatedProfile = profileService.updateProfileByUserId(userId, profile, requester.getUserId());
         return ResponseEntity.ok(updatedProfile);
     }
 
     @PreAuthorize("hasAuthority('ADMIN') or #profileId == authentication.principal.getProfileId()")
     @DeleteMapping("/{profileId}")
     public ResponseEntity<Profile> deleteProfileById(@PathVariable Long profileId,
-                                                     @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                     @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                     @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Deleting profile with id {}", profileId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        profileService.deleteProfileById(profileId, emailAddress);
+        profileService.deleteProfileById(profileId, requester.getUserId());
         return ResponseEntity.noContent().build();
     }
 
     @PreAuthorize("hasAuthority('ADMIN') or #userId == authentication.principal.getUserId()")
     @DeleteMapping("/by-user/{userId}")
     public ResponseEntity<Profile> deleteProfileByUserId(@PathVariable Long userId,
-                                                         @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                         @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                         @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Deleting profile with user id {}", userId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        profileService.deleteProfileByUserId(userId, emailAddress);
+        profileService.deleteProfileByUserId(userId, requester.getUserId());
         return ResponseEntity.noContent().build();
     }
 
@@ -107,10 +108,10 @@ public class ProfilesController {
     @PostMapping("/{profileId}/address")
     public ResponseEntity<Profile> addAddress(@PathVariable Long profileId,
                                               @Valid @RequestBody AddressRequestDTO address,
-                                              @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                              @RequestHeader(name = "Authorization") String authorizationHeader,
+                                              @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Adding address with id {}", profileId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile updatedProfile = profileService.addAddress(profileId, address, emailAddress);
+        Profile updatedProfile = profileService.addAddress(profileId, address, requester.getUserId());
         return ResponseEntity.ok(updatedProfile);
     }
 
@@ -119,10 +120,10 @@ public class ProfilesController {
     public ResponseEntity<Profile> updateAddress(@PathVariable Long profileId,
                                                  @PathVariable Long addressId,
                                                  @Valid @RequestBody AddressRequestDTO address,
-                                                 @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                 @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                 @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Updating address with id {}", addressId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile updatedProfile = profileService.updateAddress(profileId, addressId, address, emailAddress);
+        Profile updatedProfile = profileService.updateAddress(profileId, addressId, address, requester.getUserId());
         return ResponseEntity.ok(updatedProfile);
     }
 
@@ -130,10 +131,10 @@ public class ProfilesController {
     @DeleteMapping("/{profileId}/address/{addressId}")
     public ResponseEntity<Profile> deleteAddress(@PathVariable Long profileId,
                                                  @PathVariable Long addressId,
-                                                 @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                                 @RequestHeader(name = "Authorization") String authorizationHeader,
+                                                 @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Deleting address with id {}", addressId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        profileService.deleteAddress(profileId, addressId, emailAddress);
+        profileService.deleteAddress(profileId, addressId, requester.getUserId());
         return ResponseEntity.noContent().build();
     }
 
@@ -148,10 +149,10 @@ public class ProfilesController {
     @PostMapping("/{profileId}/icon")
     public ResponseEntity<Profile> addIcon(@PathVariable Long profileId,
                                            @RequestParam("icon") MultipartFile file,
-                                           @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                           @RequestHeader(name = "Authorization") String authorizationHeader,
+                                           @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Adding icon with id {}", profileId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile updatedProfile = profileService.addIcon(profileId, file, emailAddress);
+        Profile updatedProfile = profileService.addIcon(profileId, file, requester.getUserId());
         return ResponseEntity.ok(updatedProfile);
     }
 
@@ -159,20 +160,20 @@ public class ProfilesController {
     @PutMapping("/{profileId}/icon")
     public ResponseEntity<Profile> updateIcon(@PathVariable Long profileId,
                                               @RequestParam("icon") MultipartFile file,
-                                              @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                              @RequestHeader(name = "Authorization") String authorizationHeader,
+                                              @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Updating icon with id {}", profileId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        Profile updatedProfile = profileService.updateIcon(profileId, file, emailAddress);
+        Profile updatedProfile = profileService.updateIcon(profileId, file, requester.getUserId());
         return ResponseEntity.ok(updatedProfile);
     }
 
     @PreAuthorize("hasAuthority('ADMIN') or #profileId == authentication.principal.getProfileId()")
     @DeleteMapping("/{profileId}/icon")
     public ResponseEntity<Profile> deleteIcon(@PathVariable Long profileId,
-                                              @RequestHeader(name = "Authorization") String authorizationHeader) {
+                                              @RequestHeader(name = "Authorization") String authorizationHeader,
+                                              @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Deleting icon with id {}", profileId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        profileService.deleteIcon(profileId, emailAddress);
+        profileService.deleteIcon(profileId, requester.getUserId());
         return ResponseEntity.noContent().build();
     }
 }

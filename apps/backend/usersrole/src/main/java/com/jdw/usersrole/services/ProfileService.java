@@ -64,15 +64,14 @@ public class ProfileService {
     }
 
     @ExecutionTimeLogger
-    public Profile createProfile(@NotNull @Valid ProfileCreateRequestDTO profileDTO, @NotNull String emailAddress) {
-        log.info("Creating profile: profile={}, requester={}", profileDTO, emailAddress);
+    public Profile createProfile(@NotNull @Valid ProfileCreateRequestDTO profileDTO, @NotNull Long requesterUserId) {
+        log.info("Creating profile: profile={}, requesterId={}", profileDTO, requesterUserId);
         userRepository.findById(profileDTO.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with user id " + profileDTO.userId()));
         profileRepository.findByUserId(profileDTO.userId())
                 .ifPresent(profile -> {
                     throw new ResourceExistsException("Profile already exists for user with id " + profileDTO.userId());
                 });
-        Long userId = getUserIdByEmailAddress(emailAddress);
         Timestamp currentTime = Timestamp.from(Instant.now());
         Profile newProfile = Profile.builder()
                 .firstName(profileDTO.firstName())
@@ -82,9 +81,9 @@ public class ProfileService {
                 .userId(profileDTO.userId())
                 .addresses(null)
                 .icon(null)
-                .createdByUserId(userId)
+                .createdByUserId(requesterUserId)
                 .createdTime(currentTime)
-                .modifiedByUserId(userId)
+                .modifiedByUserId(requesterUserId)
                 .modifiedTime(currentTime)
                 .build();
         return profileRepository.save(newProfile);
@@ -93,47 +92,44 @@ public class ProfileService {
     @ExecutionTimeLogger
     public Profile updateProfileById(@NotNull Long id,
                                      @NotNull @Valid ProfileUpdateRequestDTO profileDTO,
-                                     @NotNull String emailAddress) {
-        log.info("Updating profile with: id={}, requester={}", id, emailAddress);
+                                     @NotNull Long requesterUserId) {
+        log.info("Updating profile with: id={}, requesterId={}", id, requesterUserId);
         Profile currentProfile = profileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found with id " + id));
-        Long userId = getUserIdByEmailAddress(emailAddress);
-        Profile updatedProfile = buildUpdatedProfile(currentProfile, profileDTO, userId);
+        Profile updatedProfile = buildUpdatedProfile(currentProfile, profileDTO, requesterUserId);
         return profileRepository.save(updatedProfile);
     }
 
     @ExecutionTimeLogger
     public Profile updateProfileByUserId(@NotNull Long id,
                                          @NotNull @Valid ProfileUpdateRequestDTO profileDTO,
-                                         @NotNull String emailAddress) {
-        log.info("Updating profile with: userId={}, requester={}", id, emailAddress);
+                                         @NotNull Long requesterUserId) {
+        log.info("Updating profile with: userId={}, requesterId={}", id, requesterUserId);
         Profile currentProfile = profileRepository.findByUserId(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found with user id " + id));
-        Long userId = getUserIdByEmailAddress(emailAddress);
-        Profile updatedProfile = buildUpdatedProfile(currentProfile, profileDTO, userId);
+        Profile updatedProfile = buildUpdatedProfile(currentProfile, profileDTO, requesterUserId);
         return profileRepository.save(updatedProfile);
     }
 
     @ExecutionTimeLogger
-    public void deleteProfileById(@NotNull Long id, @NotNull String emailAddress) {
-        log.info("Deleting profile with: id={}, requester={}", id, emailAddress);
+    public void deleteProfileById(@NotNull Long id, @NotNull Long requesterUserId) {
+        log.info("Deleting profile with: id={}, requesterId={}", id, requesterUserId);
         profileRepository.deleteById(id);
     }
 
     @ExecutionTimeLogger
-    public void deleteProfileByUserId(@NotNull Long userId, @NotNull String emailAddress) {
-        log.info("Deleting profile with: userId={}, requester={}", userId, emailAddress);
+    public void deleteProfileByUserId(@NotNull Long userId, @NotNull Long requesterUserId) {
+        log.info("Deleting profile with: userId={}, requesterId={}", userId, requesterUserId);
         profileRepository.deleteByUserId(userId);
     }
 
     @ExecutionTimeLogger
     public Profile addAddress(@NotNull Long profileId,
                               @NotNull @Valid AddressRequestDTO addressDTO,
-                              @NotNull String emailAddress) {
-        log.info("Adding address with: profileId={}, requester={}", profileId, emailAddress);
+                              @NotNull Long requesterUserId) {
+        log.info("Adding address with: profileId={}, requesterId={}", profileId, requesterUserId);
         profileRepository.findById(profileId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found with id " + profileId));
-        Long userId = getUserIdByEmailAddress(emailAddress);
         Timestamp currentTime = Timestamp.from(Instant.now());
         Address newAddress = Address.builder()
                 .id(null)
@@ -144,9 +140,9 @@ public class ProfileService {
                 .postalCode(addressDTO.postalCode())
                 .country(addressDTO.country())
                 .profileId(profileId)
-                .createdByUserId(userId)
+                .createdByUserId(requesterUserId)
                 .createdTime(currentTime)
-                .modifiedByUserId(userId)
+                .modifiedByUserId(requesterUserId)
                 .modifiedTime(currentTime)
                 .build();
         return profileRepository.saveAddress(newAddress);
@@ -156,8 +152,8 @@ public class ProfileService {
     public Profile updateAddress(@NotNull Long profileId,
                                  @NotNull Long addressId,
                                  @NotNull @Valid AddressRequestDTO addressDTO,
-                                 @NotNull String emailAddress) {
-        log.info("Updating address with: profileId={}, addressId={}, requester={}", profileId, addressId, emailAddress);
+                                 @NotNull Long requesterUserId) {
+        log.info("Updating address with: profileId={}, addressId={}, requesterId={}", profileId, addressId, requesterUserId);
         Profile currentProfile = profileRepository.findById(profileId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found with id " + profileId));
         Address currentAddress = currentProfile.addresses()
@@ -165,7 +161,6 @@ public class ProfileService {
                 .filter(ads -> ads.id().equals(addressId))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found with id " + addressId));
-        Long userId = getUserIdByEmailAddress(emailAddress);
         Timestamp currentTime = Timestamp.from(Instant.now());
         Address updatedAddress = Address.builder()
                 .id(currentAddress.id())
@@ -178,15 +173,15 @@ public class ProfileService {
                 .profileId(currentAddress.profileId())
                 .createdByUserId(currentProfile.createdByUserId())
                 .createdTime(currentAddress.createdTime())
-                .modifiedByUserId(userId)
+                .modifiedByUserId(requesterUserId)
                 .modifiedTime(currentTime)
                 .build();
         return profileRepository.saveAddress(updatedAddress);
     }
 
     @ExecutionTimeLogger
-    public void deleteAddress(@NotNull Long profileId, @NotNull Long addressId, @NotNull String emailAddress) {
-        log.info("Deleting address with: profileId={}, addressId={}, requester={}", profileId, addressId, emailAddress);
+    public void deleteAddress(@NotNull Long profileId, @NotNull Long addressId, @NotNull Long requesterUserId) {
+        log.info("Deleting address with: profileId={}, addressId={}, requesterId={}", profileId, addressId, requesterUserId);
         if (!profileRepository.deleteAddress(profileId, addressId)) {
             throw new ResourceNotFoundException(
                     "Address not found with id " + addressId + " for profile with id " + profileId);
@@ -201,8 +196,8 @@ public class ProfileService {
         return currentIcon.icon();
     }
 
-    public Profile addIcon(@NotNull Long profileId, @NotNull MultipartFile file, @NotNull String emailAddress) {
-        log.info("Adding icon with: id={}, requester={}", profileId, emailAddress);
+    public Profile addIcon(@NotNull Long profileId, @NotNull MultipartFile file, @NotNull Long requesterUserId) {
+        log.info("Adding icon with: id={}, requesterId={}", profileId, requesterUserId);
         Profile currentProfile = profileRepository.findById(profileId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found with id " + profileId));
         ProfileIcon currentIcon = currentProfile.icon();
@@ -211,15 +206,14 @@ public class ProfileService {
         }
         try {
             byte[] icon = file.getBytes();
-            Long userId = getUserIdByEmailAddress(emailAddress);
             Timestamp currentTime = Timestamp.from(Instant.now());
             ProfileIcon newProfileIcon = ProfileIcon.builder()
                     .id(null)
                     .profileId(profileId)
                     .icon(icon)
-                    .createdByUserId(userId)
+                    .createdByUserId(requesterUserId)
                     .createdTime(currentTime)
-                    .modifiedByUserId(userId)
+                    .modifiedByUserId(requesterUserId)
                     .modifiedTime(currentTime)
                     .build();
             return profileRepository.saveIcon(newProfileIcon);
@@ -230,14 +224,13 @@ public class ProfileService {
     }
 
     @ExecutionTimeLogger
-    public Profile updateIcon(@NotNull Long profileId, @NotNull MultipartFile file, @NotNull String emailAddress) {
-        log.info("Updating icon with: id={}, requester={}", profileId, emailAddress);
+    public Profile updateIcon(@NotNull Long profileId, @NotNull MultipartFile file, @NotNull Long requesterUserId) {
+        log.info("Updating icon with: id={}, requesterId={}", profileId, requesterUserId);
         Profile currentProfile = profileRepository.findById(profileId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found with id " + profileId));
         try {
             byte[] icon = file.getBytes();
             ProfileIcon currentIcon = currentProfile.icon();
-            Long userId = getUserIdByEmailAddress(emailAddress);
             Timestamp currentTime = Timestamp.from(Instant.now());
             ProfileIcon newProfileIcon = ProfileIcon.builder()
                     .id(currentIcon.id())
@@ -245,7 +238,7 @@ public class ProfileService {
                     .icon(icon)
                     .createdByUserId(currentIcon.createdByUserId())
                     .createdTime(currentIcon.createdTime())
-                    .modifiedByUserId(userId)
+                    .modifiedByUserId(requesterUserId)
                     .modifiedTime(currentTime)
                     .build();
             return profileRepository.saveIcon(newProfileIcon);
@@ -256,17 +249,9 @@ public class ProfileService {
     }
 
     @ExecutionTimeLogger
-    public void deleteIcon(@NotNull Long profileId, @NotNull String emailAddress) {
-        log.info("Deleting icon with: id={}, requester={}", profileId, emailAddress);
+    public void deleteIcon(@NotNull Long profileId, @NotNull Long requesterUserId) {
+        log.info("Deleting icon with: id={}, requesterId={}", profileId, requesterUserId);
         profileRepository.deleteIconById(profileId);
-    }
-
-    @ExecutionTimeLogger
-    public Long getUserIdByEmailAddress(@NotNull String emailAddress) {
-        log.info("Getting user id with email address: {}", emailAddress);
-        return userRepository.findByEmailAddress(emailAddress)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with email address " + emailAddress))
-                .id();
     }
 
     private Profile buildUpdatedProfile(@NotNull @Valid Profile currentProfile,

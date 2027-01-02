@@ -1,27 +1,32 @@
 package com.jdw.usersrole.controllers;
 
 import com.jdw.usersrole.daos.ProfileIconDao;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.repositories.ProfileRepository;
 import com.jdw.usersrole.repositories.UserRepository;
-import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.ProfileService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,8 +49,6 @@ class ProfileAddressScopeTests {
     private UserRepository userRepository;
     @Mock
     private ProfileIconDao profileIconDao;
-    @Mock
-    private JwtService jwtService;
 
     private Map<Long, Long> addressOwners;
     private MockMvc mockMvc;
@@ -60,11 +63,18 @@ class ProfileAddressScopeTests {
             Long addressId = invocation.getArgument(1);
             return addressOwners.remove(addressId, profileId);
         });
-        when(jwtService.getEmailAddress(anyString())).thenReturn("user@jdw.com");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(mock(SecurityUser.class), null, List.of()));
         ProfileService profileService = new ProfileService(profileRepository, userRepository, profileIconDao);
-        mockMvc = MockMvcBuilders.standaloneSetup(new ProfilesController(profileService, jwtService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new ProfilesController(profileService))
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test

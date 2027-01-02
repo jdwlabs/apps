@@ -4,7 +4,7 @@ import com.jdw.usersrole.dtos.UserRequestDTO;
 import com.jdw.usersrole.dtos.UserUpdateRequestDTO;
 import com.jdw.usersrole.models.User;
 import com.jdw.usersrole.models.UserRole;
-import com.jdw.usersrole.services.JwtService;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.services.UserService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -29,10 +29,12 @@ import static org.mockito.Mockito.when;
 @Tag("fast")
 @Tag("unit")
 class UsersControllerTests {
+    private static final long REQUESTER_ID = 7L;
+
     @Mock
     private UserService userService;
     @Mock
-    private JwtService jwtService;
+    private SecurityUser requester;
     @InjectMocks
     private UsersController usersController;
 
@@ -107,10 +109,10 @@ class UsersControllerTests {
     void createUser_shouldReturnCreatedUser() {
         UserRequestDTO userRequest = new UserRequestDTO("user@jdw.com", "P@ssw0rd!");
         User createdUser = buildMockUser();
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(userService.createUser(any(UserRequestDTO.class), any(String.class))).thenReturn(createdUser);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(userService.createUser(any(UserRequestDTO.class), any(Long.class))).thenReturn(createdUser);
 
-        ResponseEntity<User> response = usersController.createUser(userRequest, "Bearer token");
+        ResponseEntity<User> response = usersController.createUser(userRequest, "Bearer token", requester);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals(createdUser, response.getBody());
@@ -121,10 +123,10 @@ class UsersControllerTests {
         Long userId = 1L;
         UserUpdateRequestDTO userRequest = new UserUpdateRequestDTO("user@jdw.com", "password", "current");
         User updatedUser = buildMockUser();
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("admin@jdw.com");
-        when(userService.updateUser(any(Long.class), any(UserUpdateRequestDTO.class), any(String.class))).thenReturn(updatedUser);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(userService.updateUser(any(Long.class), any(UserUpdateRequestDTO.class), any(Long.class))).thenReturn(updatedUser);
 
-        ResponseEntity<User> response = usersController.updateUser(userId, userRequest, "Bearer token");
+        ResponseEntity<User> response = usersController.updateUser(userId, userRequest, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedUser, response.getBody());
@@ -133,12 +135,12 @@ class UsersControllerTests {
     @Test
     void deleteUser_shouldReturnNoContent() {
         Long userId = 1L;
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
 
-        ResponseEntity<User> response = usersController.deleteUser(userId, "Bearer token");
+        ResponseEntity<User> response = usersController.deleteUser(userId, "Bearer token", requester);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
-        verify(userService).deleteUser(userId, "user@jdw.com");
+        verify(userService).deleteUser(userId, REQUESTER_ID);
     }
 
     @Test
@@ -146,12 +148,11 @@ class UsersControllerTests {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
         User updatedUser = buildMockUser();
-        String emailAddress = "user@jdw.com";
 
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn(emailAddress);
-        when(userService.grantRolesToUser(userId, roleIds, emailAddress)).thenReturn(updatedUser);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(userService.grantRolesToUser(userId, roleIds, REQUESTER_ID)).thenReturn(updatedUser);
 
-        ResponseEntity<User> response = usersController.grantRolesToUser(userId, roleIds, "Bearer token");
+        ResponseEntity<User> response = usersController.grantRolesToUser(userId, roleIds, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedUser, response.getBody());
@@ -162,12 +163,11 @@ class UsersControllerTests {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
         User updatedUser = buildMockUser();
-        String emailAddress = "user@jdw.com";
 
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn(emailAddress);
-        when(userService.revokeRolesFromUser(userId, roleIds, emailAddress)).thenReturn(updatedUser);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(userService.revokeRolesFromUser(userId, roleIds, REQUESTER_ID)).thenReturn(updatedUser);
 
-        ResponseEntity<User> response = usersController.revokeRolesFromUser(userId, roleIds, "Bearer token");
+        ResponseEntity<User> response = usersController.revokeRolesFromUser(userId, roleIds, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedUser, response.getBody());
