@@ -99,22 +99,42 @@ func embedTitle(a Alert) string {
 // one-line embed below it in the tenant's color. An embed has a single color
 // and the alert's own already says how bad it is; jdwillmsen's red on it would
 // read as critical, and on a resolved alert as still firing.
-func (d *DiscordNotifier) buildEmbeds(a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) []discordEmbed {
+func (d *DiscordNotifier) buildEmbeds(a Alert, an Analysis, issue IssueKey, pr *PRLink) []discordEmbed {
 	if d.tenants != nil {
 		if b, ok := d.tenants.TenantOf(a); ok {
 			tag := discordEmbed{Description: truncate("Tenant: **"+b.Name+"**", maxEmbedTitle), Color: b.Color}
 			budget := maxEmbedTotal - utf8.RuneCountInString(tag.Description)
-			return []discordEmbed{d.buildEmbedWithin(budget, a, an, issue, pr, patch), tag}
+			return []discordEmbed{d.buildEmbedWithin(budget, a, an, issue, pr), tag}
 		}
 	}
-	return []discordEmbed{d.buildEmbed(a, an, issue, pr, patch)}
+	return []discordEmbed{d.buildEmbed(a, an, issue, pr)}
 }
 
-func (d *DiscordNotifier) buildEmbed(a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) discordEmbed {
-	return d.buildEmbedWithin(maxEmbedTotal, a, an, issue, pr, patch)
+func (d *DiscordNotifier) buildEmbed(a Alert, an Analysis, issue IssueKey, pr *PRLink) discordEmbed {
+	return d.buildEmbedWithin(maxEmbedTotal, a, an, issue, pr)
 }
 
-func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) discordEmbed {
+// postEmbed carries a Post with no title or fields, which would put labels in
+// front of the sentence the reader needs.
+func (d *DiscordNotifier) postEmbed(a Alert, post Post, issue IssueKey, pr *PRLink) discordEmbed {
+	link := noTicket
+	if issue != "" {
+		link = fmt.Sprintf("Ticket: [%s](%s/browse/%s)", issue, d.jiraBaseURL, issue)
+	}
+	color := embedColor(a)
+	if post.DataLoss {
+		// The alert stopping is no good news while the data may be gone.
+		firing := a
+		firing.Status = statusFiring
+		color = embedColor(firing)
+	}
+	return discordEmbed{Description: post.text(a, link, pr), Color: color}
+}
+
+func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issue IssueKey, pr *PRLink) discordEmbed {
+	if an.Post != nil {
+		return d.postEmbed(a, *an.Post, issue, pr)
+	}
 	e := discordEmbed{
 		Title: embedTitle(a),
 		Color: embedColor(a),
@@ -134,15 +154,6 @@ func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issu
 			Value: truncate(fmt.Sprintf("[%s](%s/browse/%s)", issue, d.jiraBaseURL, issue), maxEmbedFieldValue),
 		})
 	}
-	if pr != nil {
-		e.Fields = append(e.Fields, discordEmbedField{Name: "PR", Value: truncate(string(*pr), maxEmbedFieldValue)})
-	}
-	if patch != nil {
-		e.Fields = append(e.Fields, discordEmbedField{
-			Name:  "Patch",
-			Value: truncate(fmt.Sprintf("%.0f%% confidence — %s", patch.Confidence*100, truncate(patch.Rationale, 900)), maxEmbedFieldValue),
-		})
-	}
 	if _, err := time.Parse(time.RFC3339, a.StartsAt); err == nil {
 		e.Timestamp = a.StartsAt
 	}
@@ -158,9 +169,10 @@ func (d *DiscordNotifier) buildEmbedWithin(total int, a Alert, an Analysis, issu
 	return e
 }
 
-func (d *DiscordNotifier) Notify(ctx context.Context, a Alert, an Analysis, issue IssueKey, pr *PRLink, patch *Patch) error {
-	embeds := d.buildEmbeds(a, an, issue, pr, patch)
-	body, _ := json.Marshal(map[string]any{"embeds": embeds})
+func (d *DiscordNotifier) Notify(ctx context.Context, a Alert, an Analysis, issue IssueKey, pr *PRLink, _ *Patch) error {
+	embeds := d.buildEmbeds(a, an, issue, pr)
+	// Alert and model text must never ping anyone.
+	body, _ := json.Marshal(map[string]any{"embeds": embeds, "allowed_mentions": map[string]any{"parse": []string{}}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.webhookURL, bytes.NewReader(body))
 	if err != nil {
 		return err

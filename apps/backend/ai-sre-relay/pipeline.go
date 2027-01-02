@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -802,7 +803,7 @@ func (p *Pipeline) handleResolved(ctx context.Context, a Alert) error {
 		}
 		// The investigation was announced in Discord; its resolution is the
 		// other half of that story and nothing else tells it.
-		if derr := p.discord.Notify(rctx, a, Analysis{RootCause: resolveNotice(issue, at, p.closeGrace)}, issue, nil, nil); derr != nil {
+		if derr := p.discord.Notify(rctx, a, Analysis{RootCause: resolveNotice(issue, at, p.closeGrace), Post: &Post{AllClear: true, At: at}}, issue, nil, nil); derr != nil {
 			log.Error("discord resolve notice failed", "issue", issue, "err", derr)
 		}
 		log.Info("alert resolved; ticket close pending",
@@ -837,7 +838,7 @@ func (p *Pipeline) handleDatalossResolved(ctx context.Context, a Alert) error {
 	if err := p.jira.NoteDataLossResolved(ctx, issue, at); err != nil {
 		log.Error("data-loss resolve note failed", "issue", issue, "err", err)
 	}
-	if derr := p.discord.Notify(ctx, a, Analysis{RootCause: datalossResolveNotice(issue, stamp(at))}, issue, nil, nil); derr != nil {
+	if derr := p.discord.Notify(ctx, a, Analysis{RootCause: datalossResolveNotice(issue, stamp(at)), Post: &Post{DataLoss: true, At: at}}, issue, nil, nil); derr != nil {
 		log.Error("discord data-loss resolve notice failed", "issue", issue, "err", derr)
 	}
 	p.counters.datalossKeptOpen.Add(1)
@@ -967,26 +968,43 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	p.counters.investigationsOK.Add(1)
 	p.announceRecovery(ctx)
 
-	if growth != "" {
-		an.RootCause = growth + "\n\n" + an.RootCause
-	}
-
 	// Structured patch is best-effort; nil is the common case.
+	evidence := an
+	if growth != "" {
+		evidence.RootCause = growth + "\n\n" + evidence.RootCause
+	}
 	var patch *Patch
-	if pt, perr := p.patch.Generate(ctx, an); perr != nil {
+	if pt, perr := p.patch.Generate(ctx, evidence); perr != nil {
 		log.Error("patch generation failed", "err", perr)
 	} else {
 		patch = pt
 	}
+	// Added after the patch step, which reads the investigator's findings only.
+	if note := actionNote(a); note != "" {
+		an.RootCause = note + "\n\n" + an.RootCause
+	}
+	if growth != "" {
+		an.RootCause = growth + "\n\n" + an.RootCause
+	}
 
-	var issue IssueKey
+	// failed is a ticket that is there but did not take the report. Only the
+	// post names it: tracking it would turn the next notification into a repeat.
+	var issue, failed IssueKey
+	var unsaved bool
 	if k, jerr := p.jira.Upsert(ctx, a, an); jerr != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed", "err", jerr)
+		// The log is now the report's only copy.
+		failed, unsaved = k, k != ""
+		log.Warn("report not saved to Jira; full report follows", "report", an.RootCause)
 		p.recordUnfiled(ctx, log, a, closed)
 	} else {
 		issue = k
 		p.outage.analysed(k)
+		if c, ok := p.jira.(interface{ ReportUnsaved(IssueKey) bool }); ok && c.ReportUnsaved(k) {
+			unsaved = true
+			log.Warn("report not saved to Jira; full report follows", "issue", k, "report", an.RootCause)
+		}
 		p.outage.untold(unfiledSubject(a))
 		// A new ticket describes its alert; one already tracked has to be told
 		// which instances are new to it.
@@ -998,6 +1016,8 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	}
 
 	var prLink *PRLink
+	var existing PRLink
+	var exists bool
 	if patch != nil {
 		switch link, gerr := p.github.OpenPR(ctx, *patch, issue); {
 		case gerr == nil:
@@ -1044,6 +1064,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 			// A PR for this ticket already carries an earlier proposal; this
 			// one is dropped rather than pushed onto it. Not an error state:
 			// the ticket is already in review.
+			existing, exists = link, true
 			p.counters.branchesSkipped.Add(1)
 			log.Info("remediation skipped: a PR branch for this ticket already exists",
 				"proposed_repo", patch.Repo, "file_path", patch.FilePath, "issue", issue)
@@ -1060,10 +1081,45 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 		default:
 			log.Error("github pr failed", "err", gerr)
 		}
+		if prLink == nil {
+			p.keepProposal(ctx, log, issue, unsaved, patch, existing, exists)
+		}
 	}
 
-	if derr := p.discord.Notify(ctx, a, an, issue, prLink, patch); derr != nil {
+	msg := an
+	msg.Post = &Post{Short: an.Short, Growth: growth, Ended: p.endedMeanwhile(a), Lost: p.dataloss.isDataLoss(a), Unsaved: unsaved, HasReport: true}
+	if derr := p.discord.Notify(ctx, a, msg, cmp.Or(issue, failed), prLink, patch); derr != nil {
 		log.Error("discord notify failed", "err", derr)
 	}
 	return nil
+}
+
+// keepProposal puts a patch that did not become a pull request where a person
+// can still read it: the ticket, or the log when there is none. When the ticket
+// already has a pull request, the ticket names that one instead.
+func (p *Pipeline) keepProposal(ctx context.Context, log *slog.Logger, issue IssueKey, unsaved bool, patch *Patch, existing PRLink, exists bool) {
+	text := fmt.Sprintf("A proposed fix was not opened as a pull request.\nRationale: %s\nConfidence: %.2f", patch.Rationale, patch.Confidence)
+	if exists {
+		// The same words every time, so that the comment is written once.
+		text = "A pull request was already opened for this ticket"
+		if existing != "" {
+			text += ": " + string(existing)
+		} else {
+			text += "."
+		}
+		text += "\nThe new proposal was not added to it."
+		log.Info("proposal not added to the existing pull request", "issue", issue, "rationale", patch.Rationale, "confidence", patch.Confidence)
+	}
+	if issue != "" && !unsaved {
+		if n, ok := p.jira.(interface {
+			NoteProposal(context.Context, IssueKey, string) error
+		}); ok {
+			if err := n.NoteProposal(ctx, issue, text); err != nil {
+				log.Error("proposal not saved to Jira", "issue", issue, "err", err)
+				log.Warn("proposal not saved to Jira", "rationale", patch.Rationale, "confidence", patch.Confidence)
+			}
+			return
+		}
+	}
+	log.Warn("proposal not opened as a pull request", "rationale", patch.Rationale, "confidence", patch.Confidence)
 }

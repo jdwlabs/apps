@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +34,14 @@ const (
 // rather than any one alert.
 const investigatorNoticeName = "AI-SRE investigations"
 
+// neverConnected reports a request that reached no one: a name that did not
+// resolve or a connection that was not made.
+func neverConnected(err error) bool {
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	return errors.As(err, &dnsErr) || errors.As(err, &opErr) && (opErr.Op == "dial" || opErr.Op == "proxyconnect")
+}
+
 // failureReason names why an investigation failed. It is a fixed vocabulary on
 // purpose: the error text carries internal URLs and whatever an upstream chose
 // to put in them, and this string is published to Jira and Discord.
@@ -52,12 +61,42 @@ func failureReason(err error) string {
 		return "the investigator returned no usable answer"
 	case errors.Is(err, errHolmesResponse):
 		return "the investigator's response could not be read"
-	case errors.As(err, &urlErr), errors.As(err, &opErr):
+	case neverConnected(err):
 		return "the investigator could not be reached (connection error)"
+	case errors.As(err, &urlErr), errors.As(err, &opErr):
+		return "the connection to the investigator failed"
 	default:
 		// The transport errors above cover a dead service; anything else is
 		// only safe to describe by pointing at the log.
 		return "the investigator could not be reached or failed (see the relay log)"
+	}
+}
+
+// postFailReason is the short class a person reads on a failed investigation.
+func postFailReason(err error) string {
+	var status holmesStatusError
+	var netErr net.Error
+	var urlErr *url.Error
+	var opErr *net.OpError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "timed out"
+	case errors.Is(err, context.Canceled):
+		return "it was cancelled"
+	case errors.As(err, &status) && status >= 400 && status < 500:
+		return "refused"
+	case errors.As(err, &status):
+		return "the investigator returned an error"
+	case errors.Is(err, errAnalysisEmpty), errors.Is(err, errAnalysisToolCall):
+		return "no answer"
+	case errors.Is(err, errHolmesResponse):
+		return "its answer could not be read"
+	case neverConnected(err):
+		return "could not be reached"
+	case errors.As(err, &urlErr), errors.As(err, &opErr):
+		return "the connection failed"
+	default:
+		return "an unexpected error"
 	}
 }
 
@@ -83,6 +122,9 @@ func failureReport(a Alert, reason string) string {
 			fmt.Fprintf(&b, "\n%s: %s", f[0], truncate(v, maxFactRunes))
 		}
 	}
+	if note := actionNote(a); note != "" {
+		b.WriteString("\n\n" + note)
+	}
 	return b.String()
 }
 
@@ -101,10 +143,11 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 	defer jcancel()
 	issue, err := p.jira.Upsert(jctx, a, Analysis{RootCause: report, Failed: true, Noteworthy: growth != ""})
 	missing := instances(a)
+	var failed IssueKey
 	if err != nil {
 		p.counters.jiraUpsertFailures.Add(1)
 		log.Error("jira upsert failed for a failed investigation", "err", err)
-		issue = ""
+		failed, issue = issue, ""
 	} else {
 		// A baseline moves only when the new value was written on the ticket.
 		p.remember(a, issue, growth == "")
@@ -118,7 +161,7 @@ func (p *Pipeline) handleFailure(ctx context.Context, a Alert, growth string, ca
 		}
 	}
 
-	p.announceFailure(ctx, log, a, issue, missing, reason)
+	p.announceFailure(ctx, log, a, cmp.Or(issue, failed), missing, reason, postFailReason(cause), growth)
 }
 
 // markFailed makes the next firing investigate again instead of being skipped
@@ -250,7 +293,7 @@ func investigatorAlert(status string) Alert {
 	return Alert{Status: status, Labels: map[string]string{"alertname": investigatorNoticeName, "severity": "warning"}}
 }
 
-func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, missing []Alert, reason string) {
+func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Alert, issue IssueKey, missing []Alert, reason, shortReason, growth string) {
 	subjects := []string{string(issue)}
 	where := fmt.Sprintf("%s records the alert.", issue)
 	if len(missing) > 0 {
@@ -279,8 +322,8 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureNoticeTimeout)
 	defer cancel()
-	send := func(to Alert, text string, key IssueKey) bool {
-		if err := p.discord.Notify(nctx, to, Analysis{RootCause: text}, key, nil, nil); err != nil {
+	send := func(to Alert, text string, key IssueKey, post *Post) bool {
+		if err := p.discord.Notify(nctx, to, Analysis{RootCause: text, Post: post}, key, nil, nil); err != nil {
 			log.Error("discord failure notice failed", "err", err)
 			return false
 		}
@@ -289,7 +332,7 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 	if n.start {
 		if !send(investigatorAlert(statusFiring), fmt.Sprintf(
 			"⚠️ Investigations started failing: %s. Affected: %s. %s\n\nAlerts keep getting tickets; further failures are summarised at most every %s.",
-			reason, discordText(a.Name()), where, outageNoticeInterval), issue) {
+			reason, discordText(a.Name()), where, outageNoticeInterval), issue, nil) {
 			p.outage.unsent(n)
 			untold()
 		}
@@ -297,11 +340,17 @@ func (p *Pipeline) announceFailure(ctx context.Context, log *slog.Logger, a Aler
 	}
 	if n.summary {
 		if !send(investigatorAlert(statusFiring), fmt.Sprintf(
-			"⚠️ Investigations are still failing: %s. %d failed since %s.", reason, n.failures, stamp(n.since)), "") {
+			"⚠️ Investigations are still failing: %s. %d failed since %s.", reason, n.failures, stamp(n.since)), "", nil) {
 			p.outage.unsent(n)
 		}
 	}
-	if n.alert && !send(a, fmt.Sprintf("⚠️ Investigation failed: %s. %s", reason, where), issue) {
+	// An alert its ticket does not record keeps the longer text, which is then
+	// the only record of it.
+	var post *Post
+	if len(missing) == 0 {
+		post = &Post{Growth: growth, Ended: p.endedMeanwhile(a), Lost: p.dataloss.isDataLoss(a), Failed: true, FailReason: shortReason}
+	}
+	if n.alert && !send(a, fmt.Sprintf("⚠️ Investigation failed: %s. %s", reason, where), issue, post) {
 		untold()
 	}
 }

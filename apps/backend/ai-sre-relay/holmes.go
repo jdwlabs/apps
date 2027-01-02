@@ -97,10 +97,16 @@ func buildAsk(a Alert) string {
 	if kind := a.Labels["kind"]; kind != "" {
 		fmt.Fprintf(&b, "Kind: %s\n", kind)
 	}
-	if desc := a.Annotations["description"]; desc != "" {
-		fmt.Fprintf(&b, "Description: %s\n", desc)
+	for _, f := range [][2]string{
+		{"Description", "description"}, {"Summary", "summary"}, {"Action", "action"},
+		{"Runbook URL", "runbook_url"}, {"Resolved summary", "resolved_summary"},
+	} {
+		if v := a.Annotations[f[1]]; v != "" {
+			fmt.Fprintf(&b, "%s: %s\n", f[0], v)
+		}
 	}
 	fmt.Fprintf(&b, "Fingerprint: %s\n", a.Fingerprint)
+	b.WriteString("\n" + askFormat)
 	return b.String()
 }
 
@@ -114,16 +120,37 @@ const investigateAttempts = 2
 // so downstream outputs (Jira, Discord) never publish a raw model artifact.
 func (c *HolmesClient) Investigate(ctx context.Context, a Alert) (Analysis, error) {
 	var lastErr error
+	// A short answer whose report was only a tool call, kept in case no later
+	// attempt does better.
+	var shortOnly *Analysis
 	for range investigateAttempts {
 		cr, err := c.chat(ctx, a)
 		if err != nil {
+			// A failed second try must not lose a complete short answer.
+			if shortOnly != nil {
+				return *shortOnly, nil
+			}
 			return Analysis{}, err
 		}
-		clean, serr := sanitizeAnalysis(cr.Analysis)
-		if serr == nil {
-			return Analysis{RootCause: clean, Evidence: toolEvidence(cr.ToolCalls)}, nil
+		// Split first: an unfinished tool tag in the report must not take the
+		// short answer with it.
+		short, rest := splitShort(cr.Analysis)
+		clean, serr := sanitizeAnalysis(stripToolOutput(rest))
+		if serr != nil {
+			// Without a usable report a short answer counts only when complete.
+			if short.complete() {
+				shortOnly = &Analysis{RootCause: short.ticketText(), Short: short, Evidence: toolEvidence(cr.ToolCalls)}
+			}
+			lastErr = serr
+			continue
 		}
-		lastErr = serr
+		if short != nil {
+			clean = strings.TrimSpace(short.ticketText() + "\n\n" + underHeading(clean))
+		}
+		return Analysis{RootCause: clean, Short: short, Evidence: toolEvidence(cr.ToolCalls)}, nil
+	}
+	if shortOnly != nil {
+		return *shortOnly, nil
 	}
 	return Analysis{}, fmt.Errorf("holmes: unusable analysis after %d attempts: %w", investigateAttempts, lastErr)
 }

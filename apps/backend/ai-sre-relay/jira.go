@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -49,6 +50,10 @@ type noisyState struct {
 	count    int
 	// failed is set while the ticket already says its investigation failed.
 	failed bool
+	// proposal is the last note about a proposed fix.
+	proposal [sha256.Size]byte
+	// unsaved is set while the ceiling keeps the latest analysis off the ticket.
+	unsaved bool
 	// used orders eviction when the table is full.
 	used time.Time
 }
@@ -194,6 +199,9 @@ func (j *JiraClient) do(ctx context.Context, method, path string, body any) (*ht
 // condition re-firing after a human closed the ticket means "resolved for
 // now", not "never contact again": a Done fingerprint match is reopened
 // rather than duplicated.
+//
+// An error comes with the key when the alert's ticket is known and only the
+// read or write on it failed. Only a message to a person may use that key.
 func (j *JiraClient) Upsert(ctx context.Context, a Alert, an Analysis) (IssueKey, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -209,7 +217,7 @@ func (j *JiraClient) upsertLocked(ctx context.Context, a Alert, an Analysis) (Is
 	if key, ok := j.known[j.label(a)]; ok {
 		done, err := j.isDone(ctx, key)
 		if err != nil {
-			return "", err
+			return key, err
 		}
 		return j.updateIssue(ctx, key, a, an, done)
 	}
@@ -342,19 +350,19 @@ func (j *JiraClient) isDone(ctx context.Context, key IssueKey) (bool, error) {
 }
 
 func (j *JiraClient) updateIssue(ctx context.Context, key IssueKey, a Alert, an Analysis, done bool) (IssueKey, error) {
+	var header string
 	if done {
 		if err := j.reopen(ctx, key); err != nil {
-			return "", err
+			return key, err
 		}
 		// What the closed ticket carried does not count towards the reopened
 		// one, even if the reopening comment fails and is retried.
 		j.forgetFailures(key)
-	}
-	if done {
 		// A reopen is a lifecycle event and always explains itself.
-		return j.comment(ctx, key, a, "🔁 Alert re-fired after this ticket was closed; reopening.\n\n", an, true)
+		header = "🔁 Alert re-fired after this ticket was closed; reopening.\n\n"
 	}
-	return j.comment(ctx, key, a, "", an, false)
+	_, err := j.comment(ctx, key, a, header, an, done)
+	return key, err
 }
 
 // IsOpen reports whether an issue is still actionable. It reads the issue
@@ -579,7 +587,8 @@ func (j *JiraClient) FindOpenByFingerprint(ctx context.Context, a Alert) (IssueK
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func (j *JiraClient) groupInto(ctx context.Context, key IssueKey, a Alert, an Analysis) (IssueKey, error) {
-	return j.comment(ctx, key, a, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
+	_, err := j.comment(ctx, key, a, "🔗 Same alert re-fired with a new fingerprint (different labelset); grouping into this open ticket.\n\n", an, false)
+	return key, err
 }
 
 // withhold records a comment that was deliberately not posted. It is not an
@@ -764,6 +773,8 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 	h := sha256.Sum256([]byte(rootCause))
 	switch {
 	case !force && st.count >= maxNoisyCommentsPerTicket:
+		st.unsaved = !st.hasAn || st.analysis != h
+		j.track(key, st)
 		return j.withhold(key, "ticket comment ceiling reached", st.count)
 	case !force && st.hasAn && st.analysis == h:
 		st.failed = false
@@ -776,10 +787,45 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 	if _, err := j.commentOn(ctx, key, header+rootCause); err != nil {
 		return "", err
 	}
-	st.analysis, st.hasAn, st.failed = h, true, false
+	st.analysis, st.hasAn, st.failed, st.unsaved = h, true, false, false
 	st.count++
 	j.track(key, st)
 	return key, nil
+}
+
+// NoteProposal writes a patch that did not become a pull request onto the ticket.
+func (j *JiraClient) NoteProposal(ctx context.Context, key IssueKey, text string) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	st := j.noisy[key]
+	h := sha256.Sum256([]byte(text))
+	var withheld string
+	switch {
+	case st.count >= maxNoisyCommentsPerTicket:
+		withheld = "ticket comment ceiling reached"
+	case st.proposal == h:
+		withheld = "same note as the last one"
+	}
+	if withheld != "" {
+		slog.Warn("proposal note withheld", "issue", key, "reason", withheld, "note", text)
+		_, err := j.withhold(key, withheld, st.count)
+		return err
+	}
+	if _, err := j.commentOn(ctx, key, text); err != nil {
+		return err
+	}
+	st.proposal = h
+	st.count++
+	j.track(key, st)
+	return nil
+}
+
+// ReportUnsaved reports whether the last analysis for key is not on the ticket
+// because it is full.
+func (j *JiraClient) ReportUnsaved(key IssueKey) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.noisy[key].unsaved
 }
 
 // track stores a ticket's comment state, evicting the least recently used
@@ -944,9 +990,61 @@ func adfDoc(text string) map[string]any {
 		"version": 1,
 		"content": []any{map[string]any{
 			"type":    "paragraph",
-			"content": []any{map[string]any{"type": "text", "text": text}},
+			"content": []any{map[string]any{"type": "text", "text": plainLinks(text)}},
 		}},
 	}
+}
+
+// An address as Jira links it: any scheme with "//", a mail address, or "//"
+// with a host. Blanks include the no-break space, which Jira may trim too.
+const (
+	wikiAddress = `(?:[a-z][a-z0-9+.-]*://|mailto:|//[a-z0-9])`
+	wikiBlanks  = `[\t \x{a0}]*`
+)
+
+var (
+	barBeforeAddress = regexp.MustCompile(`(?i)` + wikiBlanks + `\|` + wikiBlanks + `(` + wikiAddress + `)`)
+	barAfterAddress  = regexp.MustCompile(`(?i)((?:^|[\s\x{a0}\[(|])` + wikiAddress + `[^\s\x{a0}|]*)` + wikiBlanks + `\|` + wikiBlanks)
+)
+
+// plainLinks keeps a ticket's text from becoming a link whose visible words
+// hide where it goes. Jira still reads wiki markup out of plain text when it
+// renders a ticket as HTML: "[words|address]" and "address|address" both show
+// the first part and open the second. A space after the bracket and around a
+// bar next to an address prevents that and leaves the address readable.
+func plainLinks(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if !strings.Contains(line, "|") {
+			continue
+		}
+		line = spaceWikiBrackets(line)
+		line = barBeforeAddress.ReplaceAllString(line, " | $1")
+		lines[i] = barAfterAddress.ReplaceAllString(line, "$1 | ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// spaceWikiBrackets puts a space after every "[" that has a bar before the next
+// "]". It reads from the end, so a long run of brackets costs one pass.
+func spaceWikiBrackets(line string) string {
+	out := make([]byte, 0, len(line)+8)
+	closed, bar := false, false
+	for i := len(line) - 1; i >= 0; i-- {
+		switch line[i] {
+		case ']':
+			closed, bar = true, false
+		case '|':
+			bar = true
+		case '[':
+			if closed && bar && line[i+1] != ' ' {
+				out = append(out, ' ')
+			}
+		}
+		out = append(out, line[i])
+	}
+	slices.Reverse(out)
+	return string(out)
 }
 
 // adfTenant is a one-line paragraph naming the tenant in its brand color.

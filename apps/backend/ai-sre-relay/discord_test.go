@@ -62,12 +62,6 @@ func TestDiscordNotifyBuildsEmbedWithLinks(t *testing.T) {
 	if !strings.Contains(joined, "jdwlabs.atlassian.net/browse/JDWLABS-123") {
 		t.Fatalf("fields missing jira link: %q", joined)
 	}
-	if !strings.Contains(joined, "pull/9") {
-		t.Fatalf("fields missing PR link: %q", joined)
-	}
-	if !strings.Contains(joined, "82% confidence") {
-		t.Fatalf("fields missing patch confidence: %q", joined)
-	}
 }
 
 func TestDiscordNotifyResolvedAlertIsGreenRegardlessOfSeverity(t *testing.T) {
@@ -106,51 +100,6 @@ func TestDiscordNotifyOmitsFieldsWhenAbsent(t *testing.T) {
 	}
 }
 
-func TestDiscordNotifyTruncatesPatchRationaleThenStayUnder1024Chars(t *testing.T) {
-	var body struct {
-		Embeds []discordEmbed `json:"embeds"`
-	}
-	srv := newRecordingServer(t, &body)
-	defer srv.Close()
-
-	// Create a patch with an extremely long rationale (2000 chars)
-	longRationale := strings.Repeat("x", 2000)
-	patch := &Patch{Confidence: 0.95, Rationale: longRationale}
-	alert := Alert{
-		Labels: map[string]string{"alertname": "TestAlert"},
-	}
-	err := NewDiscordNotifier(srv.URL, "https://jdwlabs.atlassian.net", srv.Client()).Notify(
-		context.Background(), alert, Analysis{RootCause: "test"}, "", nil, patch)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Find the Patch field and verify its value is under 1024 chars
-	if len(body.Embeds) != 1 {
-		t.Fatalf("expected 1 embed, got %d", len(body.Embeds))
-	}
-	e := body.Embeds[0]
-	var patchFieldValue string
-	for _, f := range e.Fields {
-		if f.Name == "Patch" {
-			patchFieldValue = f.Value
-			break
-		}
-	}
-	if patchFieldValue == "" {
-		t.Fatal("Patch field not found")
-	}
-	if len(patchFieldValue) >= 1024 {
-		t.Fatalf("patch field value exceeds discord's 1024-char limit: got %d chars", len(patchFieldValue))
-	}
-	if !strings.Contains(patchFieldValue, "95% confidence") {
-		t.Fatalf("patch field missing confidence: %q", patchFieldValue)
-	}
-	if !strings.Contains(patchFieldValue, "…") {
-		t.Fatalf("expected truncate ellipsis in field value: %q", patchFieldValue)
-	}
-}
-
 func embedChars(e discordEmbed) int {
 	n := utf8.RuneCountInString(e.Title) + utf8.RuneCountInString(e.Description)
 	for _, f := range e.Fields {
@@ -170,7 +119,7 @@ func TestEmbedTitleCarriesState(t *testing.T) {
 	d := NewDiscordNotifier("http://x", "https://j.example", nil)
 	for _, tc := range cases {
 		a := Alert{Status: tc.status, Labels: map[string]string{"alertname": "KubePodNotReady"}}
-		if got := d.buildEmbed(a, Analysis{}, "", nil, nil).Title; got != tc.want {
+		if got := d.buildEmbed(a, Analysis{}, "", nil).Title; got != tc.want {
 			t.Errorf("status %q: title = %q, want %q", tc.status, got, tc.want)
 		}
 	}
@@ -179,10 +128,10 @@ func TestEmbedTitleCarriesState(t *testing.T) {
 func TestEmbedURLOnlyWhenIssueKnown(t *testing.T) {
 	d := NewDiscordNotifier("http://x", "https://j.example", nil)
 	a := Alert{Labels: map[string]string{"alertname": "X"}}
-	if got := d.buildEmbed(a, Analysis{}, "", nil, nil).URL; got != "" {
+	if got := d.buildEmbed(a, Analysis{}, "", nil).URL; got != "" {
 		t.Errorf("url = %q without an issue", got)
 	}
-	if got := d.buildEmbed(a, Analysis{}, "OPS-1", nil, nil).URL; got != "https://j.example/browse/OPS-1" {
+	if got := d.buildEmbed(a, Analysis{}, "OPS-1", nil).URL; got != "https://j.example/browse/OPS-1" {
 		t.Errorf("url = %q", got)
 	}
 }
@@ -293,9 +242,8 @@ func TestEmbedStaysWithinDiscordLimits(t *testing.T) {
 	table := "| Pod | Node | State |\n|---|---|---|\n| api | n1 | Pending |\n"
 	long := strings.Repeat("日本語の長い根本原因の説明。\n\n"+table+"\n", 400)
 	pr := PRLink("https://github.com/jdwlabs/platform/pull/" + strings.Repeat("9", 1500))
-	patch := &Patch{Confidence: 0.5, Rationale: strings.Repeat("理由", 2000)}
 	a := Alert{Labels: map[string]string{"alertname": "A", "namespace": strings.Repeat("n", 2000), "severity": "critical"}}
-	e := d.buildEmbed(a, Analysis{RootCause: long}, "OPS-7", &pr, patch)
+	e := d.buildEmbed(a, Analysis{RootCause: long}, "OPS-7", &pr)
 
 	if n := utf8.RuneCountInString(e.Description); n > maxEmbedDescription {
 		t.Errorf("description = %d chars, over %d", n, maxEmbedDescription)
@@ -320,7 +268,7 @@ func TestEmbedRendersHolmesDriftAnalysis(t *testing.T) {
 	d := NewDiscordNotifier("http://x", "https://jdwlabs.atlassian.net", nil)
 	rc := "## Root cause\n\nThe Application `platform-holmes` is OutOfSync.\n\n| Resource | Status |\n|---|---|\n| Deployment/holmes | OutOfSync |\n| ConfigMap/holmes-config | Synced |\n\nRe-sync after the config change."
 	a := Alert{Status: "firing", Labels: map[string]string{"alertname": "ArgoCDAppOutOfSync", "namespace": "argocd", "severity": "warning"}}
-	e := d.buildEmbed(a, Analysis{RootCause: rc}, "OPS-322", nil, nil)
+	e := d.buildEmbed(a, Analysis{RootCause: rc}, "OPS-322", nil)
 	if strings.Contains(e.Description, "|---") || !strings.Contains(e.Description, codeFence+"\nResource") {
 		t.Fatalf("table not converted:\n%s", e.Description)
 	}

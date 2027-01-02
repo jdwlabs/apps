@@ -69,7 +69,7 @@ func TestLabelCannotAddLinksOrMentionsToAFailureNotice(t *testing.T) {
 func TestLabelCannotAddMarkupToEmbedFields(t *testing.T) {
 	a := named("fp-a", "Pod\nCrash")
 	a.Labels["namespace"], a.Labels["severity"] = hostileLabel, hostileLabel
-	e := NewDiscordNotifier("", "", nil).buildEmbed(a, Analysis{}, "", nil, nil)
+	e := NewDiscordNotifier("", "", nil).buildEmbed(a, Analysis{}, "", nil)
 	if e.Title != "🔥 FIRING · Pod Crash" {
 		t.Errorf("title = %q", e.Title)
 	}
