@@ -39,7 +39,7 @@ const investigatorNoticeName = "AI-SRE investigations"
 func neverConnected(err error) bool {
 	var dnsErr *net.DNSError
 	var opErr *net.OpError
-	return errors.As(err, &dnsErr) || errors.As(err, &opErr) && opErr.Op == "dial"
+	return errors.As(err, &dnsErr) || errors.As(err, &opErr) && (opErr.Op == "dial" || opErr.Op == "proxyconnect")
 }
 
 // failureReason names why an investigation failed. It is a fixed vocabulary on
@@ -64,7 +64,7 @@ func failureReason(err error) string {
 	case neverConnected(err):
 		return "the investigator could not be reached (connection error)"
 	case errors.As(err, &urlErr), errors.As(err, &opErr):
-		return "the connection to the investigator was lost"
+		return "the connection to the investigator failed"
 	default:
 		// The transport errors above cover a dead service; anything else is
 		// only safe to describe by pointing at the log.
@@ -94,7 +94,7 @@ func postFailReason(err error) string {
 	case neverConnected(err):
 		return "could not be reached"
 	case errors.As(err, &urlErr), errors.As(err, &opErr):
-		return "the connection was lost"
+		return "the connection failed"
 	default:
 		return "an unexpected error"
 	}

@@ -406,7 +406,7 @@ func TestAFullTicketPutsTheReportInTheLog(t *testing.T) {
 		t.Errorf("report not logged: %s", logged.String())
 	}
 	got := posts()[len(posts())-1]
-	if !strings.Contains(got, "The report could not be saved to the ticket.") || strings.Contains(got, "log") {
+	if !strings.Contains(got, "The ticket may lack this report.") || strings.Contains(got, "log") {
 		t.Errorf("post:\n%s", got)
 	}
 }

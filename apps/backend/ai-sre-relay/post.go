@@ -250,7 +250,7 @@ const (
 	askAgent   = "Next: please ask an agent to look at this."
 	andSuggest = " If not, the ticket has the AI's suggestion."
 	suggested  = " The AI's suggestion is on the ticket."
-	fullTicket = "\nThe report could not be saved to the ticket."
+	fullTicket = "\nThe ticket may lack this report."
 	// Said in place of a step too long for a post.
 	actionOnTicket  = "read this rule's first step on the ticket. It is too long for a post."
 	actionInRunbook = "open the runbook. This rule's first step is too long for a post."
@@ -539,7 +539,8 @@ func (p Post) nextStep(a Alert, next string, pr *PRLink, onTicket, noTicket bool
 	case p.Ended:
 		return "Nothing to do, the alert has ended."
 	}
-	if noTicket && step == "" && pr == nil {
+	// A ticket without this report tells the agents nothing new.
+	if (noTicket || p.Unsaved) && step == "" && pr == nil {
 		if off(a) {
 			return checkWork + orAskAgent
 		}

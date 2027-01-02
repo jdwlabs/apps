@@ -271,6 +271,11 @@ func TestALongActionWithNowhereToPointIsNotQuoted(t *testing.T) {
 
 // jiraThat answers like a Jira holding OPS-1, or none, whose writes fail.
 func jiraThat(t *testing.T, existing bool, status int) *JiraClient {
+	return jiraHolding(t, existing, "new", status)
+}
+
+// jiraHolding has its ticket, if any, in the given status category.
+func jiraHolding(t *testing.T, existing bool, category string, status int) *JiraClient {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -280,11 +285,11 @@ func jiraThat(t *testing.T, existing bool, status int) *JiraClient {
 				return
 			}
 		case strings.HasSuffix(r.URL.Path, "/search/jql") && existing:
-			_, _ = w.Write([]byte(`{"issues":[{"key":"OPS-1","fields":{"status":{"statusCategory":{"key":"new"}}}}]}`))
+			_, _ = w.Write([]byte(`{"issues":[{"key":"OPS-1","fields":{"status":{"statusCategory":{"key":"` + category + `"}}}}]}`))
 		case strings.HasSuffix(r.URL.Path, "/search/jql"):
 			_, _ = w.Write([]byte(`{"issues":[]}`))
 		default:
-			_, _ = w.Write([]byte(`{"fields":{"status":{"statusCategory":{"key":"new"}}}}`))
+			_, _ = w.Write([]byte(`{"fields":{"status":{"statusCategory":{"key":"` + category + `"}}}}`))
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -297,7 +302,7 @@ func TestAPostKeepsTheTicketThatOnlyFailedToTakeTheReport(t *testing.T) {
 		p := NewPipeline(fakeHolmes{an: Analysis{RootCause: "x", Short: goodShort()}}, fakePatcher{}, jiraThat(t, true, status), &fakeGH{}, d, silentLogger())
 		_ = p.Handle(context.Background(), postAlert())
 		got := posts()[0]
-		if !strings.Contains(got, "/browse/OPS-1)\nThe report could not be saved to the ticket.") || strings.Contains(got, "suggestion") {
+		if !strings.Contains(got, "\n"+askAgent+"\nTicket: ") || !strings.Contains(got, "/browse/OPS-1)\nThe ticket may lack this report.") || strings.Contains(got, "suggestion") {
 			t.Errorf("%d:\n%s", status, got)
 		}
 		if len(p.active) != 0 {
@@ -310,6 +315,15 @@ func TestAPostKeepsTheTicketThatOnlyFailedToTakeTheReport(t *testing.T) {
 		if got := strings.Join(posts(), "\n"); !strings.Contains(got, "OPS-1 could not record this alert") {
 			t.Errorf("%d failed investigation:\n%s", status, got)
 		}
+	}
+}
+
+func TestAClosedTicketThatCannotBeReopenedAsksAPerson(t *testing.T) {
+	d, posts := postHook(t)
+	p := NewPipeline(fakeHolmes{an: Analysis{RootCause: "x", Short: goodShort()}}, fakePatcher{}, jiraHolding(t, true, "done", http.StatusInternalServerError), &fakeGH{}, d, silentLogger())
+	_ = p.Handle(context.Background(), postAlert())
+	if got := posts()[0]; !strings.Contains(got, "\n"+askAgent+"\nTicket: ") || !strings.Contains(got, "/browse/OPS-1)"+fullTicket) {
+		t.Errorf("got:\n%s", got)
 	}
 }
 
@@ -343,16 +357,19 @@ func TestOnlyAFailedDialIsCalledUnreachable(t *testing.T) {
 	lost := &url.Error{Op: "Post", URL: "u", Err: io.ErrUnexpectedEOF}
 	reset := &url.Error{Op: "Post", URL: "u", Err: &net.OpError{Op: "read", Err: errors.New("reset")}}
 	dns := &url.Error{Op: "Post", URL: "u", Err: &net.DNSError{Err: "no such host"}}
+	proxy := &url.Error{Op: "Post", URL: "u", Err: &net.OpError{Op: "proxyconnect", Err: errors.New("refused")}}
 	for _, err := range []error{lost, reset} {
-		if got := postFailReason(err); got != "the connection was lost" {
+		if got := postFailReason(err); got != "the connection failed" {
 			t.Errorf("%v: %q", err, got)
 		}
 		if got := failureReason(err); strings.Contains(got, "could not be reached") {
 			t.Errorf("%v: %q", err, got)
 		}
 	}
-	if got := postFailReason(dns); got != "could not be reached" {
-		t.Errorf("dns: %q", got)
+	for _, err := range []error{dns, proxy} {
+		if got := postFailReason(err); got != "could not be reached" {
+			t.Errorf("%v: %q", err, got)
+		}
 	}
 }
 
