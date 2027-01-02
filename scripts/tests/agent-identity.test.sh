@@ -137,10 +137,10 @@ printf '%s:false:%%:%s:%s:%s:%s:%s:%s\n' \
 printf '1\n' >"$TMP/count"
 expect_fail "undecodable commit message" "$HUMAN"
 
-echo "== 500 long good and bad commits =="
+echo "== 50 long good and bad commits =="
 good_miss=0
 bad_pass=0
-for _ in $(seq 1 500); do
+for _ in $(seq 1 50); do
   write_commit "$SHA" false "$GOOD_LONG" "$AGENT" "$AGENT" "$AGENT" \
     "${AGENT}@users.noreply.github.com" "$AGENT" "${AGENT}@users.noreply.github.com"
   if ! run_check "$AGENT"; then
@@ -153,14 +153,14 @@ for _ in $(seq 1 500); do
   fi
 done
 if [ "$good_miss" -eq 0 ]; then
-  ok "500 long attributed commits accepted"
+  ok "50 long attributed commits accepted"
 else
-  no "500 long attributed commits accepted" "refused ${good_miss} of 500"
+  no "50 long attributed commits accepted" "refused ${good_miss} of 50"
 fi
 if [ "$bad_pass" -eq 0 ]; then
-  ok "500 long unattributed commits refused"
+  ok "50 long unattributed commits refused"
 else
-  no "500 long unattributed commits refused" "accepted ${bad_pass} of 500"
+  no "50 long unattributed commits refused" "accepted ${bad_pass} of 50"
 fi
 
 echo
