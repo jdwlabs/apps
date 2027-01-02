@@ -247,8 +247,19 @@ func TestAWriteGivesUpOnALockThatIsNotReleased(t *testing.T) {
 	}
 
 	// The setting is the transaction's own and does not follow the connection.
+	// Only a commit can show that: a rollback undoes a session-wide setting too.
 	if err := stuck.Rollback(t.Context()); err != nil {
 		t.Fatalf("Rollback: %v", err)
+	}
+	// The store is shared between tests, so the role that is written needs a name of its own.
+	retry := httptest.NewRequest(http.MethodPost, "/api/roles",
+		strings.NewReader(`{"name":"UNSTUCK","description":"Written once the lock is free."}`))
+	retry.Header.Set("Authorization", request.Header.Get("Authorization"))
+	written := httptest.NewRecorder()
+	parityServer(t, store).ServeHTTP(written, retry)
+	if written.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body %q; want the write to succeed once the lock is free",
+			written.Code, written.Body.String())
 	}
 	for _, connection := range pool.AcquireAllIdle(t.Context()) {
 		var setting string

@@ -36,6 +36,8 @@ jwt keys: accepts unnamed key, 2027-01; signs with 2027-01
 named key, whether `UR_JWT_KEYS` is missing, blank or misspelled; it is healthy
 all the same. `profile-service` ends `signs nothing`. To check a step, read this
 line from every pod of all three services and compare what each accepts.
+`usersrole` reads `no key` and names `UR_JWT_SECRET_KEY` when that value is blank
+or malformed and there is no named key.
 
 ## Before the first rotation
 

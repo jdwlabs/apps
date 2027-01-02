@@ -3,7 +3,6 @@ package com.jdw.usersrole.controllers;
 import com.jdw.usersrole.models.Profile;
 import com.jdw.usersrole.models.User;
 import com.jdw.usersrole.services.AuthService;
-import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.ProfileService;
 import com.jdw.usersrole.services.UserService;
 import org.junit.jupiter.api.Tag;
@@ -42,8 +41,6 @@ class UserResponseSerializationTests {
     @Mock
     private UserService userService;
     @Mock
-    private JwtService jwtService;
-    @Mock
     private ProfileService profileService;
 
     @Test
@@ -64,7 +61,7 @@ class UserResponseSerializationTests {
     @Test
     void usersPageResponse_shouldNotContainPasswordHash() throws Exception {
         when(userService.getAllUsers(0, 100)).thenReturn(List.of(userWithProfile()));
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new UsersController(userService, jwtService)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new UsersController(userService)).build();
 
         String body = mockMvc.perform(get("/api/users"))
                 .andExpect(status().isOk())
@@ -78,7 +75,7 @@ class UserResponseSerializationTests {
     @Test
     void singleUserResponse_shouldNotContainPasswordHash() throws Exception {
         when(userService.getUserById(1L)).thenReturn(userWithoutProfile());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new UsersController(userService, jwtService)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new UsersController(userService)).build();
 
         String body = mockMvc.perform(get("/api/users/1"))
                 .andExpect(status().isOk())
@@ -91,7 +88,7 @@ class UserResponseSerializationTests {
     @Test
     void userResponseWithEmbeddedProfile_shouldNotContainPasswordHash() throws Exception {
         when(userService.getUserByEmailAddress("user@jdw.com")).thenReturn(userWithProfile());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new UsersController(userService, jwtService)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new UsersController(userService)).build();
 
         String body = mockMvc.perform(get("/api/users/email/user@jdw.com"))
                 .andExpect(status().isOk())
@@ -105,7 +102,7 @@ class UserResponseSerializationTests {
     @Test
     void profileResponse_shouldNotContainPasswordHash() throws Exception {
         when(profileService.getProfileById(2L)).thenReturn(profile());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ProfilesController(profileService, jwtService)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ProfilesController(profileService)).build();
 
         String body = mockMvc.perform(get("/api/profiles/2"))
                 .andExpect(status().isOk())

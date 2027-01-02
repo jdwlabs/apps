@@ -6,7 +6,7 @@ import com.jdw.usersrole.dtos.ProfileUpdateRequestDTO;
 import com.jdw.usersrole.models.Address;
 import com.jdw.usersrole.models.Profile;
 import com.jdw.usersrole.models.ProfileIcon;
-import com.jdw.usersrole.services.JwtService;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.services.ProfileService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,10 +32,12 @@ import static org.mockito.Mockito.*;
 @Tag("fast")
 @Tag("unit")
 class ProfilesControllerTests {
+    private static final long REQUESTER_ID = 7L;
+
     @Mock
     private ProfileService profileService;
     @Mock
-    private JwtService jwtService;
+    private SecurityUser requester;
     @InjectMocks
     private ProfilesController profilesController;
 
@@ -135,10 +137,10 @@ class ProfilesControllerTests {
     void createProfile_shouldReturnCreatedProfile() {
         ProfileCreateRequestDTO request = new ProfileCreateRequestDTO("John", "M", "Doe", new java.sql.Date(System.currentTimeMillis()), 1L);
         Profile createdProfile = buildMockProfile();
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.createProfile(any(ProfileCreateRequestDTO.class), any(String.class))).thenReturn(createdProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.createProfile(any(ProfileCreateRequestDTO.class), any(Long.class))).thenReturn(createdProfile);
 
-        ResponseEntity<Profile> response = profilesController.createProfile(request, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.createProfile(request, "Bearer token", requester);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals(createdProfile, response.getBody());
@@ -149,10 +151,10 @@ class ProfilesControllerTests {
         Long profileId = 1L;
         ProfileUpdateRequestDTO request = new ProfileUpdateRequestDTO("John", "M", "Doe", new java.sql.Date(System.currentTimeMillis()));
         Profile updatedProfile = buildMockProfile();
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.updateProfileById(any(Long.class), any(ProfileUpdateRequestDTO.class), any(String.class))).thenReturn(updatedProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.updateProfileById(any(Long.class), any(ProfileUpdateRequestDTO.class), any(Long.class))).thenReturn(updatedProfile);
 
-        ResponseEntity<Profile> response = profilesController.updateProfileById(profileId, request, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.updateProfileById(profileId, request, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedProfile, response.getBody());
@@ -163,10 +165,10 @@ class ProfilesControllerTests {
         Long userId = 1L;
         ProfileUpdateRequestDTO request = new ProfileUpdateRequestDTO("John", "M", "Doe", new java.sql.Date(System.currentTimeMillis()));
         Profile updatedProfile = buildMockProfile();
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.updateProfileByUserId(any(Long.class), any(ProfileUpdateRequestDTO.class), any(String.class))).thenReturn(updatedProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.updateProfileByUserId(any(Long.class), any(ProfileUpdateRequestDTO.class), any(Long.class))).thenReturn(updatedProfile);
 
-        ResponseEntity<Profile> response = profilesController.updateProfileByUserId(userId, request, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.updateProfileByUserId(userId, request, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedProfile, response.getBody());
@@ -175,9 +177,9 @@ class ProfilesControllerTests {
     @Test
     void deleteProfileById_shouldReturnNoContent() {
         Long profileId = 1L;
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
 
-        ResponseEntity<Profile> response = profilesController.deleteProfileById(profileId, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.deleteProfileById(profileId, "Bearer token", requester);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
     }
@@ -185,9 +187,9 @@ class ProfilesControllerTests {
     @Test
     void deleteProfileByUserId_shouldReturnNoContent() {
         Long userId = 1L;
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
 
-        ResponseEntity<Profile> response = profilesController.deleteProfileByUserId(userId, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.deleteProfileByUserId(userId, "Bearer token", requester);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
     }
@@ -197,14 +199,14 @@ class ProfilesControllerTests {
         Long profileId = 1L;
         AddressRequestDTO addressRequest = new AddressRequestDTO("123 Street", "Apt 4B", "Cityville", "Stateville", "12345", "Countryland");
         Profile updatedProfile = mock(Profile.class);
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.addAddress(profileId, addressRequest, "user@jdw.com")).thenReturn(updatedProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.addAddress(profileId, addressRequest, REQUESTER_ID)).thenReturn(updatedProfile);
 
-        ResponseEntity<Profile> response = profilesController.addAddress(profileId, addressRequest, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.addAddress(profileId, addressRequest, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedProfile, response.getBody());
-        verify(profileService).addAddress(profileId, addressRequest, "user@jdw.com");
+        verify(profileService).addAddress(profileId, addressRequest, REQUESTER_ID);
     }
 
     @Test
@@ -213,26 +215,26 @@ class ProfilesControllerTests {
         Long addressId = 1L;
         AddressRequestDTO addressRequest = new AddressRequestDTO("123 Street", "Apt 4B", "Cityville", "Stateville", "12345", "Countryland");
         Profile updatedProfile = mock(Profile.class);
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.updateAddress(profileId, addressId, addressRequest, "user@jdw.com")).thenReturn(updatedProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.updateAddress(profileId, addressId, addressRequest, REQUESTER_ID)).thenReturn(updatedProfile);
 
-        ResponseEntity<Profile> response = profilesController.updateAddress(profileId, addressId, addressRequest, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.updateAddress(profileId, addressId, addressRequest, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedProfile, response.getBody());
-        verify(profileService).updateAddress(profileId, addressId, addressRequest, "user@jdw.com");
+        verify(profileService).updateAddress(profileId, addressId, addressRequest, REQUESTER_ID);
     }
 
     @Test
     void deleteAddress_shouldReturnNoContent() {
         Long profileId = 1L;
         Long addressId = 1L;
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
 
-        ResponseEntity<Profile> response = profilesController.deleteAddress(profileId, addressId, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.deleteAddress(profileId, addressId, "Bearer token", requester);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
-        verify(profileService).deleteAddress(profileId, addressId, "user@jdw.com");
+        verify(profileService).deleteAddress(profileId, addressId, REQUESTER_ID);
     }
 
     @Test
@@ -252,14 +254,14 @@ class ProfilesControllerTests {
         Long profileId = 1L;
         MultipartFile mockFile = mock(MultipartFile.class);
         Profile updatedProfile = mock(Profile.class);
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.addIcon(profileId, mockFile, "user@jdw.com")).thenReturn(updatedProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.addIcon(profileId, mockFile, REQUESTER_ID)).thenReturn(updatedProfile);
 
-        ResponseEntity<Profile> response = profilesController.addIcon(profileId, mockFile, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.addIcon(profileId, mockFile, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedProfile, response.getBody());
-        verify(profileService).addIcon(profileId, mockFile, "user@jdw.com");
+        verify(profileService).addIcon(profileId, mockFile, REQUESTER_ID);
     }
 
     @Test
@@ -267,24 +269,24 @@ class ProfilesControllerTests {
         Long profileId = 1L;
         MultipartFile mockFile = mock(MultipartFile.class);
         Profile updatedProfile = mock(Profile.class);
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
-        when(profileService.updateIcon(profileId, mockFile, "user@jdw.com")).thenReturn(updatedProfile);
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
+        when(profileService.updateIcon(profileId, mockFile, REQUESTER_ID)).thenReturn(updatedProfile);
 
-        ResponseEntity<Profile> response = profilesController.updateIcon(profileId, mockFile, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.updateIcon(profileId, mockFile, "Bearer token", requester);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(updatedProfile, response.getBody());
-        verify(profileService).updateIcon(profileId, mockFile, "user@jdw.com");
+        verify(profileService).updateIcon(profileId, mockFile, REQUESTER_ID);
     }
 
     @Test
     void deleteIcon_shouldReturnNoContent() {
         Long profileId = 1L;
-        when(jwtService.getEmailAddress(any(String.class))).thenReturn("user@jdw.com");
+        when(requester.getUserId()).thenReturn(REQUESTER_ID);
 
-        ResponseEntity<Profile> response = profilesController.deleteIcon(profileId, "Bearer token");
+        ResponseEntity<Profile> response = profilesController.deleteIcon(profileId, "Bearer token", requester);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
-        verify(profileService).deleteIcon(profileId, "user@jdw.com");
+        verify(profileService).deleteIcon(profileId, REQUESTER_ID);
     }
 }

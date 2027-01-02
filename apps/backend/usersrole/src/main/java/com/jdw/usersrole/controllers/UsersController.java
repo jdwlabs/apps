@@ -2,8 +2,8 @@ package com.jdw.usersrole.controllers;
 
 import com.jdw.usersrole.dtos.UserRequestDTO;
 import com.jdw.usersrole.dtos.UserUpdateRequestDTO;
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.models.User;
-import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.UserService;
 import com.jdw.usersrole.validation.NewPassword;
 import jakarta.validation.Valid;
@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,9 +24,9 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/users")
 @Slf4j
+// The Authorization header is declared on writes only because the published contract lists it.
 public class UsersController {
     private final UserService userService;
-    private final JwtService jwtService;
 
     @PreAuthorize("hasAuthority('ADMIN')")
     @GetMapping
@@ -54,28 +55,25 @@ public class UsersController {
 
     @PreAuthorize("hasAuthority('ADMIN')")
     @PostMapping
-    public ResponseEntity<User> createUser(@Validated({Default.class, NewPassword.class}) @RequestBody UserRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader) {
+    public ResponseEntity<User> createUser(@Validated({Default.class, NewPassword.class}) @RequestBody UserRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader, @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Creating user {}", user.emailAddress());
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        User userCreated = userService.createUser(user, emailAddress);
+        User userCreated = userService.createUser(user, requester.getUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(userCreated);
     }
 
     @PreAuthorize("hasAuthority('ADMIN') or #userId == authentication.principal.getUserId()")
     @PutMapping("/{userId}")
-    public ResponseEntity<User> updateUser(@PathVariable Long userId, @Valid @RequestBody UserUpdateRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader) {
+    public ResponseEntity<User> updateUser(@PathVariable Long userId, @Valid @RequestBody UserUpdateRequestDTO user, @RequestHeader(name = "Authorization") String authorizationHeader, @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Updating user with id {}", userId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        User userUpdated = userService.updateUser(userId, user, emailAddress);
+        User userUpdated = userService.updateUser(userId, user, requester.getUserId());
         return ResponseEntity.ok(userUpdated);
     }
 
     @PreAuthorize("hasAuthority('ADMIN') or #userId == authentication.principal.getUserId()")
     @DeleteMapping("/{userId}")
-    public ResponseEntity<User> deleteUser(@PathVariable Long userId, @RequestHeader(name = "Authorization") String authorizationHeader) {
+    public ResponseEntity<User> deleteUser(@PathVariable Long userId, @RequestHeader(name = "Authorization") String authorizationHeader, @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Deleting user with id {}", userId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        userService.deleteUser(userId, emailAddress);
+        userService.deleteUser(userId, requester.getUserId());
         return ResponseEntity.noContent().build();
     }
 
@@ -84,10 +82,10 @@ public class UsersController {
     public ResponseEntity<User> grantRolesToUser(
             @PathVariable Long userId,
             @NotEmpty @RequestBody List<Long> roleIds,
-            @RequestHeader(name = "Authorization") String authorizationHeader) {
+            @RequestHeader(name = "Authorization") String authorizationHeader,
+            @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Granting roles {} to user with id {}", roleIds, userId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        User updatedUser = userService.grantRolesToUser(userId, roleIds, emailAddress);
+        User updatedUser = userService.grantRolesToUser(userId, roleIds, requester.getUserId());
         return ResponseEntity.ok(updatedUser);
     }
 
@@ -96,10 +94,10 @@ public class UsersController {
     public ResponseEntity<User> revokeRolesFromUser(
             @PathVariable Long userId,
             @NotEmpty @RequestBody List<Long> roleIds,
-            @RequestHeader(name = "Authorization") String authorizationHeader) {
+            @RequestHeader(name = "Authorization") String authorizationHeader,
+            @AuthenticationPrincipal SecurityUser requester) {
         log.trace("Revoking roles {} from user with id {}", roleIds, userId);
-        String emailAddress = jwtService.getEmailAddress(authorizationHeader);
-        User updatedUser = userService.revokeRolesFromUser(userId, roleIds, emailAddress);
+        User updatedUser = userService.revokeRolesFromUser(userId, roleIds, requester.getUserId());
         return ResponseEntity.ok(updatedUser);
     }
 }

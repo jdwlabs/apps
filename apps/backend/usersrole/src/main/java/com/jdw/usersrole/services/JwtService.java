@@ -93,6 +93,13 @@ public class JwtService {
     /** Ids only, worded as the Go services word it so the lines can be compared. */
     private void logKeys() {
         boolean hasUnkeyed = secretKey != null && !secretKey.isEmpty();
+        // The boot goes on with a secret that cannot be read, and this line is
+        // the only thing that says so before a request fails on it.
+        if (hasUnkeyed && keyedKeys.isEmpty() && !unkeyedSecretUsable()) {
+            log.warn("jwt keys: accepts no key; signs with no key; "
+                    + "UR_JWT_SECRET_KEY is not base64 of at least 32 bytes");
+            return;
+        }
         List<String> ids = new ArrayList<>(new TreeSet<>(keyedKeys.keySet()));
         String accepted;
         if (ids.isEmpty()) {
@@ -211,11 +218,18 @@ public class JwtService {
     }
 
     private void requireUsableUnkeyedSecret() {
+        if (!unkeyedSecretUsable()) {
+            throw new IllegalStateException("UR_JWT_SECRET_KEY is not base64 of at least 32 bytes");
+        }
+    }
+
+    // The decoder's own message is dropped: it quotes characters of the secret.
+    private boolean unkeyedSecretUsable() {
         try {
             unkeyedKey();
+            return true;
         } catch (RuntimeException e) {
-            // No cause: decoder messages quote characters of the secret.
-            throw new IllegalStateException("UR_JWT_SECRET_KEY is not base64 of at least 32 bytes");
+            return false;
         }
     }
 

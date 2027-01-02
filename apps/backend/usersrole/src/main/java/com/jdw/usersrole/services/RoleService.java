@@ -47,12 +47,11 @@ public class RoleService {
     }
 
     @ExecutionTimeLogger
-    public Role createRole(@NotNull @Valid RoleRequestDTO roleDTO, @NotNull String emailAddress) {
-        log.info("Creating role {}", roleDTO);
+    public Role createRole(@NotNull @Valid RoleRequestDTO roleDTO, @NotNull Long requesterUserId) {
+        log.info("Creating role: role={}, requesterId={}", roleDTO, requesterUserId);
         roleRepository.findByName(roleDTO.name()).ifPresent(role -> {
             throw new ResourceExistsException("Role already exists with name " + roleDTO.name());
         });
-        Long userId = userService.getUserIdByEmailAddress(emailAddress);
         Timestamp currentTime = Timestamp.from(Instant.now());
         Role newRole = Role.builder()
                 .id(null)
@@ -60,20 +59,19 @@ public class RoleService {
                 .description(roleDTO.description())
                 .status(Status.ACTIVE.name())
                 .users(null)
-                .createdByUserId(userId)
+                .createdByUserId(requesterUserId)
                 .createdTime(currentTime)
-                .modifiedByUserId(userId)
+                .modifiedByUserId(requesterUserId)
                 .modifiedTime(currentTime)
                 .build();
         return roleRepository.save(newRole);
     }
 
     @ExecutionTimeLogger
-    public Role updateRole(@NotNull Long id, @NotNull @Valid RoleRequestDTO roleDTO, @NotNull String emailAddress) {
-        log.info("Updating role: id={}, role={}", id, roleDTO);
+    public Role updateRole(@NotNull Long id, @NotNull @Valid RoleRequestDTO roleDTO, @NotNull Long requesterUserId) {
+        log.info("Updating role: id={}, role={}, requesterId={}", id, roleDTO, requesterUserId);
         Role currentRole = roleRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Role not found with id " + id));
-        Long userId = userService.getUserIdByEmailAddress(emailAddress);
         Timestamp currentTime = Timestamp.from(Instant.now());
         Role updatedRole = Role.builder()
                 .id(id)
@@ -83,31 +81,29 @@ public class RoleService {
                 .users(currentRole.users())
                 .createdByUserId(currentRole.createdByUserId())
                 .createdTime(currentRole.createdTime())
-                .modifiedByUserId(userId)
+                .modifiedByUserId(requesterUserId)
                 .modifiedTime(currentTime)
                 .build();
         return roleRepository.save(updatedRole);
     }
 
     @ExecutionTimeLogger
-    public void deleteRole(@NotNull Long id, @NotNull String emailAddress) {
-        log.info("Deleting role with: id={}, requester={}", id, emailAddress);
+    public void deleteRole(@NotNull Long id, @NotNull Long requesterUserId) {
+        log.info("Deleting role with: id={}, requesterId={}", id, requesterUserId);
         roleRepository.deleteById(id);
     }
 
     @ExecutionTimeLogger
-    public Role grantUsersToRole(@NotNull Long id, @NotEmpty List<Long> userIds, @NotNull String emailAddress) {
-        log.info("Granting users to role: id={}, userIds={}", id, userIds);
-        Long requesterUserId = userService.getUserIdByEmailAddress(emailAddress);
+    public Role grantUsersToRole(@NotNull Long id, @NotEmpty List<Long> userIds, @NotNull Long requesterUserId) {
+        log.info("Granting users to role: id={}, userIds={}, requesterId={}", id, userIds, requesterUserId);
         userService.validateAdminRoleRequest(List.of(id), requesterUserId);
         List<UserRole> userRoleList = buildUserRoleList(id, userIds, requesterUserId);
         return roleRepository.grantUsers(userRoleList);
     }
 
     @ExecutionTimeLogger
-    public Role revokeUsersFromRole(@NotNull Long id, @NotEmpty List<Long> userIds, @NotNull String emailAddress) {
-        log.info("Revoking users from role: id={}, userIds={}", id, userIds);
-        Long requesterUserId = userService.getUserIdByEmailAddress(emailAddress);
+    public Role revokeUsersFromRole(@NotNull Long id, @NotEmpty List<Long> userIds, @NotNull Long requesterUserId) {
+        log.info("Revoking users from role: id={}, userIds={}, requesterId={}", id, userIds, requesterUserId);
         userService.validateAdminRoleRequest(List.of(id), requesterUserId);
         List<UserRole> userRoleList = buildUserRoleList(id, userIds, requesterUserId);
         return roleRepository.revokeUsers(userRoleList);

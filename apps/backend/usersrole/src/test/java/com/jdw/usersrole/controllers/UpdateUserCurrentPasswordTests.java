@@ -129,6 +129,7 @@ class UpdateUserCurrentPasswordTests {
         when(roleRepository.findById(ADMIN_ROLE_ID))
                 .thenReturn(Optional.of(Role.builder().id(ADMIN_ROLE_ID).name("ADMIN").build()));
         when(userRepository.findByEmailAddress(caller.emailAddress())).thenReturn(Optional.of(caller));
+        when(userRepository.findById(caller.id())).thenReturn(Optional.of(caller));
         when(userRepository.findById(TARGET_ID))
                 .thenReturn(testCase.targetGone() ? Optional.empty() : Optional.of(self));
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));

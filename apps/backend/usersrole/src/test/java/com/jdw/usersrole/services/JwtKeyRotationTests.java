@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -130,6 +131,23 @@ class JwtKeyRotationTests {
 
         assertThat(output).contains("jwt keys: accepts " + accepted + "; signs with " + signsWith)
                 .doesNotContain(UNKEYED.substring(0, 8), NEW.substring(0, 8), OLD.substring(0, 8));
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"   ", "dG9vLXNob3J0", "!!!not-base64!!!"})
+    void boot_shouldNotClaimAKeyItCannotUse(String secret, CapturedOutput output) {
+        // The capture also holds what the class logged while it was being set up.
+        int before = output.getAll().length();
+
+        service(secret, "", "");
+
+        String logged = output.getAll().substring(before);
+        assertThat(logged).contains("jwt keys: accepts no key; signs with no key")
+                .contains("UR_JWT_SECRET_KEY is not base64 of at least 32 bytes")
+                .doesNotContain("unnamed key");
+        if (!secret.isBlank()) {
+            assertThat(logged).doesNotContain(secret);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

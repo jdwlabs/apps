@@ -163,21 +163,21 @@ class UserServiceTests {
     }
 
     @Test
-    void createUser_ShouldDelegateToCreateUserWithUserId() {
+    void createUser_ShouldRecordTheRequesterAsCreator() {
         UserRequestDTO userRequestDTO = new UserRequestDTO("user@jdw.com", "Password1!");
-        String requesterEmail = "requester@jdw.com";
 
         when(userRepository.findByEmailAddress(userRequestDTO.emailAddress())).thenReturn(Optional.empty());
-        when(userRepository.findByEmailAddress(requesterEmail)).thenReturn(Optional.of(User.builder().id(2L).build()));
         when(passwordEncoder.encode(userRequestDTO.password())).thenReturn("encodedPassword");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        User createdUser = userService.createUser(userRequestDTO, requesterEmail);
+        User createdUser = userService.createUser(userRequestDTO, 2L);
 
         assertNotNull(createdUser);
         assertEquals("user@jdw.com", createdUser.emailAddress());
         assertEquals("encodedPassword", createdUser.password());
         assertEquals(Status.ACTIVE.name(), createdUser.status());
+        assertEquals(2L, createdUser.createdByUserId());
+        assertEquals(2L, createdUser.modifiedByUserId());
         verify(userRepository, times(1)).save(any(User.class));
     }
 
@@ -192,14 +192,14 @@ class UserServiceTests {
         UserUpdateRequestDTO userRequestDTO = new UserUpdateRequestDTO("user@jdw.com", "NewPassword1!", "current");
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
-        when(userRepository.findByEmailAddress("requester@jdw.com")).thenReturn(Optional.of(User.builder().id(1L).password("oldPassword").build()));
         when(passwordEncoder.matches("current", "oldPassword")).thenReturn(true);
         when(passwordEncoder.encode(anyString())).thenReturn("encodedNewPassword");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        User updatedUser = userService.updateUser(1L, userRequestDTO, "requester@jdw.com");
+        User updatedUser = userService.updateUser(1L, userRequestDTO, 1L);
 
         assertNotNull(updatedUser);
+        assertEquals(1L, updatedUser.modifiedByUserId());
         assertEquals("user@jdw.com", updatedUser.emailAddress());
         assertEquals("encodedNewPassword", updatedUser.password());
         assertEquals(existingUser.status(), updatedUser.status());
@@ -210,12 +210,12 @@ class UserServiceTests {
     void updateUser_ShouldWriteNothing_WhenTheCurrentPasswordIsWrong() {
         UserUpdateRequestDTO userRequestDTO = new UserUpdateRequestDTO("user@jdw.com", "NewPassword1!", "wrong");
         when(userRepository.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).build()));
-        when(userRepository.findByEmailAddress("requester@jdw.com"))
+        when(userRepository.findById(2L))
                 .thenReturn(Optional.of(User.builder().id(2L).password("requesterHash").build()));
         when(passwordEncoder.matches("wrong", "requesterHash")).thenReturn(false);
 
         assertThrows(IncorrectCurrentPasswordException.class,
-                () -> userService.updateUser(1L, userRequestDTO, "requester@jdw.com"));
+                () -> userService.updateUser(1L, userRequestDTO, 2L));
 
         verify(passwordEncoder, never()).encode(anyString());
         verify(userRepository, never()).save(any(User.class));
@@ -227,7 +227,7 @@ class UserServiceTests {
         when(userRepository.findById(anyLong())).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.updateUser(1L, userRequestDTO, "requester@jdw.com"));
+                () -> userService.updateUser(1L, userRequestDTO, 2L));
 
         assertEquals("User not found with id 1", exception.getMessage());
     }
@@ -236,40 +236,16 @@ class UserServiceTests {
     void deleteUser_ShouldDeleteUser_WhenUserExists() {
         doNothing().when(userRepository).deleteById(anyLong());
 
-        userService.deleteUser(1L, "requester@jdw.com");
+        userService.deleteUser(1L, 2L);
 
         verify(userRepository, times(1)).deleteById(1L);
-    }
-
-    @Test
-    void getUserIdByEmailAddress_ShouldReturnUserId_WhenUserExists() {
-        User user = User.builder()
-                .id(1L)
-                .emailAddress("user@jdw.com")
-                .build();
-        when(userRepository.findByEmailAddress("user@jdw.com")).thenReturn(Optional.of(user));
-
-        Long userId = userService.getUserIdByEmailAddress("user@jdw.com");
-
-        assertNotNull(userId);
-        assertEquals(1L, userId);
-    }
-
-    @Test
-    void getUserIdByEmailAddress_ShouldThrowException_WhenUserNotFound() {
-        when(userRepository.findByEmailAddress(anyString())).thenReturn(Optional.empty());
-
-        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.getUserIdByEmailAddress("user@jdw.com"));
-
-        assertEquals("User not found with email address user@jdw.com", exception.getMessage());
     }
 
     @Test
     void grantRolesToUser_ShouldReturnUpdatedUser() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
-        String emailAddress = "requester@jdw.com";
+        Long requesterUserId = 2L;
         User existingUser = User.builder()
                 .id(userId)
                 .emailAddress("user@jdw.com")
@@ -279,12 +255,11 @@ class UserServiceTests {
                 .emailAddress("user@jdw.com")
                 .build();
 
-        when(userRepository.findByEmailAddress(emailAddress)).thenReturn(Optional.of(User.builder().build()));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser));
         when(roleRepository.findById(anyLong())).thenReturn(Optional.of(Role.builder().build()));
         when(userRepository.grantRoles(any())).thenReturn(updatedUser);
 
-        User result = userService.grantRolesToUser(userId, roleIds, emailAddress);
+        User result = userService.grantRolesToUser(userId, roleIds, requesterUserId);
 
         assertNotNull(result);
         assertEquals(userId, result.id());
@@ -295,13 +270,12 @@ class UserServiceTests {
     void grantRolesToUser_ShouldThrowException_WhenUserNotFound() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
-        String emailAddress = "requester@jdw.com";
+        Long requesterUserId = 2L;
 
-        when(userRepository.findByEmailAddress(emailAddress)).thenReturn(Optional.of(User.builder().build()));
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.grantRolesToUser(userId, roleIds, emailAddress));
+                () -> userService.grantRolesToUser(userId, roleIds, requesterUserId));
 
         assertEquals("User not found with id 1", exception.getMessage());
     }
@@ -310,14 +284,13 @@ class UserServiceTests {
     void grantRolesToUser_ShouldThrowException_WhenRoleNotFound() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
-        String emailAddress = "requester@jdw.com";
+        Long requesterUserId = 2L;
 
-        when(userRepository.findByEmailAddress(emailAddress)).thenReturn(Optional.of(User.builder().build()));
         when(userRepository.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).build()));
         when(roleRepository.findById(2L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.grantRolesToUser(userId, roleIds, emailAddress));
+                () -> userService.grantRolesToUser(userId, roleIds, requesterUserId));
 
         assertEquals("Role not found with id 2", exception.getMessage());
     }
@@ -326,7 +299,7 @@ class UserServiceTests {
     void revokeRolesFromUser_ShouldReturnUpdatedUser() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
-        String emailAddress = "requester@jdw.com";
+        Long requesterUserId = 2L;
         User existingUser = User.builder()
                 .id(userId)
                 .emailAddress("user@jdw.com")
@@ -336,12 +309,11 @@ class UserServiceTests {
                 .emailAddress("user@jdw.com")
                 .build();
 
-        when(userRepository.findByEmailAddress(emailAddress)).thenReturn(Optional.of(User.builder().build()));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser));
         when(roleRepository.findById(anyLong())).thenReturn(Optional.of(Role.builder().build()));
         when(userRepository.revokeRoles(any())).thenReturn(updatedUser);
 
-        User result = userService.revokeRolesFromUser(userId, roleIds, emailAddress);
+        User result = userService.revokeRolesFromUser(userId, roleIds, requesterUserId);
 
         assertNotNull(result);
         assertEquals(userId, result.id());
@@ -352,13 +324,12 @@ class UserServiceTests {
     void revokeRolesFromUser_ShouldThrowException_WhenUserNotFound() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
-        String emailAddress = "requester@jdw.com";
+        Long requesterUserId = 2L;
 
-        when(userRepository.findByEmailAddress(emailAddress)).thenReturn(Optional.of(User.builder().build()));
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.revokeRolesFromUser(userId, roleIds, emailAddress));
+                () -> userService.revokeRolesFromUser(userId, roleIds, requesterUserId));
 
         assertEquals("User not found with id 1", exception.getMessage());
     }
@@ -367,14 +338,13 @@ class UserServiceTests {
     void revokeRolesFromUser_ShouldThrowException_WhenRoleNotFound() {
         Long userId = 1L;
         List<Long> roleIds = List.of(2L, 3L);
-        String emailAddress = "requester@jdw.com";
+        Long requesterUserId = 2L;
 
-        when(userRepository.findByEmailAddress(emailAddress)).thenReturn(Optional.of(User.builder().build()));
         when(userRepository.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).build()));
         when(roleRepository.findById(2L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
-                () -> userService.revokeRolesFromUser(userId, roleIds, emailAddress));
+                () -> userService.revokeRolesFromUser(userId, roleIds, requesterUserId));
 
         assertEquals("Role not found with id 2", exception.getMessage());
     }
