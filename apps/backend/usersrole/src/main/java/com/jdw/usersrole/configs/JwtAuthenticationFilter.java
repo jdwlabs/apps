@@ -1,7 +1,9 @@
 package com.jdw.usersrole.configs;
 
+import com.jdw.usersrole.models.SecurityUser;
 import com.jdw.usersrole.services.JwtService;
 import com.jdw.usersrole.services.JwtUserDetailService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails = jwtUserDetailService.loadUserByUsername(emailAddress);
                 String jwtToken = jwtService.getJwtToken(authorizationHeader);
                 if (jwtService.isTokenValid(jwtToken, userDetails)) {
+                    requireSameAccount(jwtToken, (SecurityUser) userDetails);
                     UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
@@ -58,6 +61,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         }
         filterChain.doFilter(request, response);
+    }
+
+    // An email address can move to another account while a token naming it is still valid, so
+    // the id has to agree too. Every issuer writes it as an integer; anything else is refused.
+    private void requireSameAccount(String jwtToken, SecurityUser account) {
+        Object userId = jwtService.extractClaim(jwtToken, claims -> claims.get("user_id"));
+        boolean matches = (userId instanceof Integer || userId instanceof Long)
+                && Long.valueOf(((Number) userId).longValue()).equals(account.getUserId());
+        if (!matches) {
+            throw new JwtException("Token user id does not match the account");
+        }
     }
 
     @Override
