@@ -90,22 +90,27 @@ the block follows at the end unless it is only filler. Tool results and
 tool-call markup are removed.
 
 **The next step in a post is never the model's.** It is the alert rule's
-`action`, as written and never cut. An action over 220 characters is replaced
-by a fixed sentence that points at the runbook. Without an action it asks to
+`action`, with the web addresses that `runbook_url` would accept; others read
+`(link)`. An action over 220 characters is written whole on the ticket and the
+post points there. Without a ticket it points at the runbook, and without either
+it keeps the opening sentences that fit and every warning, and says that it is
+cut; warnings that do not fit become "do not act yet". Without an action it asks to
 check for planned work when the alert is about something switched off, and
 otherwise leaves it to the agents. A data-loss alert keeps the action and
 always says to check the data; an opened pull request is named with its link
-after the action. With no ticket and no action the post asks a person to take
+after the action. With no ticket, no action and no pull request the post asks a person to take
 the alert. The other fields are the model's, read after the same cleaning the
 post uses, and one that holds a command or tells the reader to change something
-is left out (`guard.go`). A refused cause is named as left out. That is a
-second line of defence, not a proof.
+is left out (`guard.go`). For a refused cause the post points at the ticket, or
+says that the text could not be checked. The filter refuses when in doubt; it
+is a second line of defence, not a proof.
 
 Without a short answer the post takes the alert's `summary` and says whether
 the report is on the ticket, the investigation failed, or there was no usable
 answer, and adds `runbook_url`. The all-clear says `resolved_summary`, else
 `Over:` and the summary or name. Links and addresses are removed from the
-model's and the alert's text, the runbook address apart, and no post can
+model's and the alert's text, the runbook address and the safe addresses in
+`action` apart, and no post can
 mention anyone. Notices about the investigator itself, and the ones naming
 instances that no ticket records, keep their longer form.
 
@@ -114,7 +119,8 @@ log, and the full report goes to the relay's log, in the `report` field of `repo
 happens when the ticket has reached its comment limit: the post then says the
 report could not be saved to the ticket. A proposed patch that does not become
 a pull request has its rationale and confidence written on the ticket, or in
-the log when there is none.
+the log when there is none. A ticket that already has a pull request names it,
+once, instead.
 
 ### When an instance joins a tracked ticket
 

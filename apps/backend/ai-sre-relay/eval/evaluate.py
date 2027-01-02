@@ -199,6 +199,10 @@ def clean_field(value):
     return " ".join(ORPHAN_TOOL_CALL_MARKUP.sub("", value).split())
 
 
+# Words the relay reads as no content.
+NOTHING = {"", "none", "nothing", "n/a", "not found", "unknown"}
+
+
 def split_short(text):
     """The short answer as the ticket shows it, and the rest of the reply."""
     match = SUMMARY_BLOCK.search(text)
@@ -217,6 +221,8 @@ def split_short(text):
     rest = arrange(text[: match.start()], text[match.end() :])
     if not lines and not step:
         return "", rest
+    if step.strip(" .").lower() in NOTHING:
+        step = ""
     suggestion = ["", SUGGESTION_HEADING, "", step] if step else []
     return "\n".join(["## Summary", "", *lines, *suggestion]), rest
 
@@ -245,12 +251,6 @@ def short_complete(raw):
     if not all(isinstance(value, str) and value for value in needed[:3]):
         return False
     return str(needed[3]).lower() in ("high", "medium", "low")
-
-
-def report_is_only_a_tool_call(raw):
-    """The relay asks once more for such a reply, and keeps its short answer if that fails too."""
-    short, rest = split_short(raw)
-    return bool(short) and not clean_report(rest) and bool(TOOL_CALL_MARKUP.search(strip_tool_output(rest)))
 
 
 def clean_report(raw):

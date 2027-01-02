@@ -295,32 +295,35 @@ func safeFilePath(p string) (clean, escaped string, err error) {
 	return clean, strings.Join(segs, "/"), nil
 }
 
-// branchHasPR reports whether any pull request, in any state, already has
+// branchPR reports whether any pull request, in any state, already has
 // this branch as its head. state=all rather than state=open: a merged or
 // closed PR still means a human looked at this branch, so a second, unrelated
 // proposal must not be appended to it either — only "no PR was ever opened"
 // distinguishes an orphaned branch from one that is or was under review.
-func (g *GitHubClient) branchHasPR(ctx context.Context, repo, branch string) (bool, error) {
+func (g *GitHubClient) branchPR(ctx context.Context, repo, branch string) (PRLink, bool, error) {
 	owner, _, ok := strings.Cut(repo, "/")
 	if !ok {
-		return false, fmt.Errorf("github: malformed repo %q", repo)
+		return "", false, fmt.Errorf("github: malformed repo %q", repo)
 	}
 	q := url.Values{"head": {owner + ":" + branch}, "state": {"all"}}
 	resp, err := g.req(ctx, http.MethodGet, "/repos/"+repo+"/pulls?"+q.Encode(), nil)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("github: list pulls for branch %s: status %d", branch, resp.StatusCode)
+		return "", false, fmt.Errorf("github: list pulls for branch %s: status %d", branch, resp.StatusCode)
 	}
 	var prs []struct {
-		Number int `json:"number"`
+		HTMLURL string `json:"html_url"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&prs); err != nil {
-		return false, fmt.Errorf("github: decode pulls for branch %s: %w", branch, err)
+		return "", false, fmt.Errorf("github: decode pulls for branch %s: %w", branch, err)
 	}
-	return len(prs) > 0, nil
+	if len(prs) == 0 {
+		return "", false, nil
+	}
+	return PRLink(prs[0].HTMLURL), true, nil
 }
 
 func (g *GitHubClient) req(ctx context.Context, method, path string, body any) (*http.Response, error) {
@@ -463,12 +466,12 @@ func (g *GitHubClient) OpenPR(ctx context.Context, p Patch, issue IssueKey) (PRL
 	}
 	brResp.Body.Close()
 	if brResp.StatusCode == http.StatusUnprocessableEntity {
-		hasPR, perr := g.branchHasPR(ctx, p.Repo, branch)
+		existing, hasPR, perr := g.branchPR(ctx, p.Repo, branch)
 		if perr != nil {
 			return "", fmt.Errorf("github: branch %s already exists, and checking for its pull request failed: %w", branch, perr)
 		}
 		if hasPR {
-			return "", fmt.Errorf("%w: %s (repo %s)", ErrBranchExists, branch, p.Repo)
+			return existing, fmt.Errorf("%w: %s (repo %s)", ErrBranchExists, branch, p.Repo)
 		}
 		return "", fmt.Errorf("%w: %s (repo %s)", ErrBranchOrphaned, branch, p.Repo)
 	}

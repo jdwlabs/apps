@@ -50,6 +50,8 @@ type noisyState struct {
 	count    int
 	// failed is set while the ticket already says its investigation failed.
 	failed bool
+	// proposal is the last note about a proposed fix.
+	proposal [sha256.Size]byte
 	// unsaved is set while the ceiling keeps the latest analysis off the ticket.
 	unsaved bool
 	// used orders eviction when the table is full.
@@ -791,8 +793,27 @@ func (j *JiraClient) commentAnalysis(ctx context.Context, key IssueKey, header, 
 func (j *JiraClient) NoteProposal(ctx context.Context, key IssueKey, text string) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	_, err := j.commentOn(ctx, key, text)
-	return err
+	st := j.noisy[key]
+	h := sha256.Sum256([]byte(text))
+	var withheld string
+	switch {
+	case st.count >= maxNoisyCommentsPerTicket:
+		withheld = "ticket comment ceiling reached"
+	case st.proposal == h:
+		withheld = "same note as the last one"
+	}
+	if withheld != "" {
+		slog.Warn("proposal note withheld", "issue", key, "reason", withheld, "note", text)
+		_, err := j.withhold(key, withheld, st.count)
+		return err
+	}
+	if _, err := j.commentOn(ctx, key, text); err != nil {
+		return err
+	}
+	st.proposal = h
+	st.count++
+	j.track(key, st)
+	return nil
 }
 
 // ReportUnsaved reports whether the last analysis for key is not on the ticket

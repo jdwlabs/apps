@@ -89,7 +89,7 @@ func TestAFieldThatAdvisesIsRefused(t *testing.T) {
 		short := goodShort()
 		short.Problem, short.Affected, short.Cause, short.Evidence, short.Unknown = text, text, text, text, text
 		got := Post{Short: short}.text(postAlert(), testLink, nil)
-		if strings.Contains(got, strings.TrimRight(text, ".")) || !strings.Contains(got, "\n"+causeLeft+"\n") {
+		if strings.Contains(got, strings.TrimRight(text, ".")) || !strings.Contains(got, "\n"+causeOnTicket+"\n") {
 			t.Errorf("%q:\n%s", text, got)
 		}
 	}

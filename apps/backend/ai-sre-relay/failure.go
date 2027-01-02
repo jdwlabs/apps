@@ -70,14 +70,20 @@ func postFailReason(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		return "timed out"
-	case errors.As(err, &status):
+	case errors.Is(err, context.Canceled):
+		return "it was cancelled"
+	case errors.As(err, &status) && status >= 400 && status < 500:
 		return "refused"
-	case errors.Is(err, errAnalysisEmpty), errors.Is(err, errAnalysisToolCall), errors.Is(err, errHolmesResponse):
+	case errors.As(err, &status):
+		return "the investigator returned an error"
+	case errors.Is(err, errAnalysisEmpty), errors.Is(err, errAnalysisToolCall):
 		return "no answer"
-	case errors.As(err, &urlErr), errors.As(err, &opErr), errors.Is(err, context.Canceled):
+	case errors.Is(err, errHolmesResponse):
+		return "its answer could not be read"
+	case errors.As(err, &urlErr), errors.As(err, &opErr):
 		return "could not be reached"
 	default:
-		return "could not be reached"
+		return "an unexpected error"
 	}
 }
 
@@ -102,6 +108,9 @@ func failureReport(a Alert, reason string) string {
 		if v := oneLine(f[1]); v != "" {
 			fmt.Fprintf(&b, "\n%s: %s", f[0], truncate(v, maxFactRunes))
 		}
+	}
+	if note := actionNote(a); note != "" {
+		b.WriteString("\n\n" + note)
 	}
 	return b.String()
 }

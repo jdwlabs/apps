@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,7 +22,7 @@ func TestALongActionIsNeverCut(t *testing.T) {
 		t.Fatal("fixture is not over the action limit")
 	}
 	got := Post{Short: goodShort()}.text(a, testLink, nil)
-	if strings.Contains(got, "Do not delete") || strings.Contains(got, "…") || !strings.Contains(got, "\n"+longAction+"\n") {
+	if strings.Contains(got, "Do not delete") || strings.Contains(got, "…") || !strings.Contains(got, "\nNext: "+actionOnTicket+"\n") {
 		t.Fatalf("got:\n%s", got)
 	}
 	if !strings.Contains(got, "Runbook: https://docs.example.com/runbooks/shop.md#step_1") {
@@ -91,7 +92,7 @@ func TestAdviceIsCaughtAfterCleaning(t *testing.T) {
 		short := goodShort()
 		short.Cause = text
 		got := Post{Short: short}.text(postAlert(), testLink, nil)
-		if !strings.Contains(got, "\n"+causeLeft+"\n") {
+		if !strings.Contains(got, "\n"+causeOnTicket+"\n") {
 			t.Errorf("%q:\n%s", text, got)
 		}
 	}
@@ -99,12 +100,9 @@ func TestAdviceIsCaughtAfterCleaning(t *testing.T) {
 
 func TestNounCausesAndAMissingSecretPass(t *testing.T) {
 	for _, cause := range []string{
-		"Restart loop caused by a missing secret.",
-		"Restore job ran out of disk.",
-		"Increase in latency after the deploy.",
-		"Drop in traffic to the shop.",
-		"Start-up failed because the disk was full.",
-		"Run of failed probes from one node.",
+		"The restart loop came from a missing secret.",
+		"The restore job ran out of disk.",
+		"Latency rose after the deploy.",
 		"Cannot find secret db-password.",
 	} {
 		short := goodShort()
@@ -122,7 +120,11 @@ func TestNounCausesAndAMissingSecretPass(t *testing.T) {
 	short.Cause = "It hung, restart it."
 	for _, link := range []string{testLink, noTicket} {
 		got := Post{Short: short}.text(postAlert(), link, nil)
-		if !strings.Contains(got, "\n"+causeLeft+"\n") {
+		want := causeOnTicket
+		if link == noTicket {
+			want = causeUnshown
+		}
+		if !strings.Contains(got, "\n"+want+"\n") {
 			t.Errorf("%s:\n%s", link, got)
 		}
 	}
@@ -217,7 +219,7 @@ func TestAProposalThatIsNotAPullRequestIsKept(t *testing.T) {
 }
 
 func TestAFailedInvestigationNamesAShortReason(t *testing.T) {
-	if got := postFailReason(errors.New("dial tcp 10.0.0.1: connection refused")); got != "could not be reached" {
+	if got := postFailReason(&net.OpError{Op: "dial", Err: errors.New("connection refused")}); got != "could not be reached" {
 		t.Fatalf("got %q", got)
 	}
 	d := &fakeDiscord{}

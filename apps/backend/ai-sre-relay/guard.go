@@ -18,9 +18,14 @@ const changing = `(?:(?:re-?)?(?:starting|booting|deploying|syncing|creating|app
 	`reviving|waking|respawning|bouncing|killing|scaling|deleting|removing|purging|wiping|resetting|restoring|rolling|patching|draining|` +
 	`increasing|dropping|running|restarting)`
 
-const clauseStart = `(?:^\W*|[.;:,]\s*|\s[-–—]\s*|\b(?:then|and|so|please|kindly)\s+)`
+const nounToken = `[\w/-]+(?:\.[\w-]+)*`
+
+const clauseStart = `(?:^\W*|[.;:,!?]\s*|\s[-–—]\s*|\b(?:then|and|so|please|kindly)\s+)`
 
 var (
+	// Where a reader sees one thing end and the next begin.
+	breaks = regexp.MustCompile(`[()\[\]{}<>|\n\v\f\r\x{85}\x{2028}\x{2029}•—–]`)
+
 	toolCommand = regexp.MustCompile(`(?i)\b(?:(?:kubectl|talosctl|helm|argocd|flux|terraform|systemctl|docker|vault)\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*` +
 		`(?:app (?:sync|delete)|kv (?:put|delete)|exec|edit|set|annotate|label|compose|write|reconcile|` + changeVerbs + `)\b|rm\s+-)`)
 	advice = regexp.MustCompile(`(?i)(?:` + clauseStart + changeVerbs + `\b|` +
@@ -29,8 +34,13 @@ var (
 		`\b(?:try|consider|recommend|suggest)\s+(?:to\s+` + changeVerbs + `|` + changing + `)\b|\byou could\s+` + changeVerbs + `\b|` +
 		clauseStart + `(?:power|turn|switch)\s+(?:on|off)\b)`)
 
-	// Noun uses of those verbs: "restart loop", "restore job", "increase in".
-	nounUse = regexp.MustCompile(`(?i)\b(?:` + changeVerbs + `|start-up)\s+(?:loop|job|jobs|storm|count|rate|cycle|failure|error|backoff|window)\b|\b(?:increase|drop)\s+in\b|\b(?:re)?(?:start|run|set)\s+of\b|\bstart-up\b`)
+	// A change word reads as a noun only before "of", "from" or "to <version>"
+	// with what happened right after it: "Drain of node-2 evicted the replica".
+	nounUse = regexp.MustCompile(`(?i)\b` + changeVerbs +
+		`(\s+(?:(?:of|from)\s+(?:(?:the|a|an|its|this)\s+)?((?:` + nounToken + `\s+){1,2})|to\s+(?:v\d+(?:\.\d+)*|\d+(?:\.\d+)+)\s+)` +
+		`(?:broke|failed|caused|evicted|removed|stopped|ran)(?:\s*(?:$|[.;!?,])|\s+(?:the|a|an|its|this|their|out of|with|because)\b))`)
+	// Words that turn the noun phrase back into the object of a command.
+	notANoun = regexp.MustCompile(`(?i)(?:^|\s)(?:that|which|who|whose|where|all|any|every|each|and|or|then|so|the|it|them|we|you)(?:\s|$)`)
 
 	markdownLink = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	guardMarks   = strings.NewReplacer("`", "", "*", "", "_", "", "~", "", "|", "", "[", "", "]", "", "(", "", ")", "")
@@ -42,18 +52,31 @@ var (
 	offAlertName = regexp.MustCompile(`(?:Down|Unreachable|Offline|Absent|NotReady|Missing)$`)
 )
 
-// guardText is the form advises reads: one line, then without the marks that
-// hid a verb from the filter while the post still showed it.
-func guardText(s string) string {
-	s = markdownLink.ReplaceAllString(plain(s), "$1")
-	return guardMarks.Replace(s)
+// guardForms are the two ways advises reads a field, both without the marks that
+// hid a verb from the filter while the post still showed it: with brackets, bars
+// and line breaks ignored, and with each of them ending a sentence.
+func guardForms(s string) []string {
+	s = markdownLink.ReplaceAllString(s, "$1")
+	return []string{guardMarks.Replace(plain(s)), guardMarks.Replace(plain(breaks.ReplaceAllString(s, ". ")))}
 }
 
 // advises reports whether a field meant to describe tells the reader to change
-// something. "The pod was deleted" describes; "delete the pod" advises.
+// something. "The pod was deleted" describes; "delete the pod" advises. Where it
+// cannot tell, it says yes.
 func advises(text string) bool {
-	text = nounUse.ReplaceAllString(guardText(text), " ")
-	return toolCommand.MatchString(text) || advice.MatchString(text)
+	for _, form := range guardForms(text) {
+		described := nounUse.ReplaceAllStringFunc(form, func(m string) string {
+			parts := nounUse.FindStringSubmatch(m)
+			if notANoun.MatchString(strings.TrimSpace(parts[2])) {
+				return m
+			}
+			return parts[1]
+		})
+		if toolCommand.MatchString(form) || advice.MatchString(described) {
+			return true
+		}
+	}
+	return false
 }
 
 // off reports whether the alert is about something not running, by its own name

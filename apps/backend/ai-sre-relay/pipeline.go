@@ -967,16 +967,23 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	p.counters.investigationsOK.Add(1)
 	p.announceRecovery(ctx)
 
-	if growth != "" {
-		an.RootCause = growth + "\n\n" + an.RootCause
-	}
-
 	// Structured patch is best-effort; nil is the common case.
+	evidence := an
+	if growth != "" {
+		evidence.RootCause = growth + "\n\n" + evidence.RootCause
+	}
 	var patch *Patch
-	if pt, perr := p.patch.Generate(ctx, an); perr != nil {
+	if pt, perr := p.patch.Generate(ctx, evidence); perr != nil {
 		log.Error("patch generation failed", "err", perr)
 	} else {
 		patch = pt
+	}
+	// Added after the patch step, which reads the investigator's findings only.
+	if note := actionNote(a); note != "" {
+		an.RootCause = note + "\n\n" + an.RootCause
+	}
+	if growth != "" {
+		an.RootCause = growth + "\n\n" + an.RootCause
 	}
 
 	var issue IssueKey
@@ -1005,6 +1012,8 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 	}
 
 	var prLink *PRLink
+	var existing PRLink
+	var exists bool
 	if patch != nil {
 		switch link, gerr := p.github.OpenPR(ctx, *patch, issue); {
 		case gerr == nil:
@@ -1051,6 +1060,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 			// A PR for this ticket already carries an earlier proposal; this
 			// one is dropped rather than pushed onto it. Not an error state:
 			// the ticket is already in review.
+			existing, exists = link, true
 			p.counters.branchesSkipped.Add(1)
 			log.Info("remediation skipped: a PR branch for this ticket already exists",
 				"proposed_repo", patch.Repo, "file_path", patch.FilePath, "issue", issue)
@@ -1068,7 +1078,7 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 			log.Error("github pr failed", "err", gerr)
 		}
 		if prLink == nil {
-			p.keepProposal(ctx, log, issue, unsaved, patch)
+			p.keepProposal(ctx, log, issue, unsaved, patch, existing, exists)
 		}
 	}
 
@@ -1081,9 +1091,21 @@ func (p *Pipeline) Handle(ctx context.Context, a Alert) error {
 }
 
 // keepProposal puts a patch that did not become a pull request where a person
-// can still read it: the ticket, or the log when there is none.
-func (p *Pipeline) keepProposal(ctx context.Context, log *slog.Logger, issue IssueKey, unsaved bool, patch *Patch) {
+// can still read it: the ticket, or the log when there is none. When the ticket
+// already has a pull request, the ticket names that one instead.
+func (p *Pipeline) keepProposal(ctx context.Context, log *slog.Logger, issue IssueKey, unsaved bool, patch *Patch, existing PRLink, exists bool) {
 	text := fmt.Sprintf("A proposed fix was not opened as a pull request.\nRationale: %s\nConfidence: %.2f", patch.Rationale, patch.Confidence)
+	if exists {
+		// The same words every time, so that the comment is written once.
+		text = "A pull request was already opened for this ticket"
+		if existing != "" {
+			text += ": " + string(existing)
+		} else {
+			text += "."
+		}
+		text += "\nThe new proposal was not added to it."
+		log.Info("proposal not added to the existing pull request", "issue", issue, "rationale", patch.Rationale, "confidence", patch.Confidence)
+	}
 	if issue != "" && !unsaved {
 		if n, ok := p.jira.(interface {
 			NoteProposal(context.Context, IssueKey, string) error

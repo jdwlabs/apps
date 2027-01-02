@@ -182,7 +182,7 @@ func TestAnInvestigationReachesDiscordShortAndTheTicketInFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "## Summary\n\n- Problem: The shop cannot take orders\n- Affected: Shop users\n- Cause: Out of memory.\n- How sure: high\n" +
-		"- Evidence: the restart reason\n\n## The AI's suggestion (not checked)\n\nnone\n\n## Root cause\n\nThe server ran out of memory."
+		"- Evidence: the restart reason\n\n## Root cause\n\nThe server ran out of memory."
 	if an.RootCause != want {
 		t.Fatalf("ticket text = %q", an.RootCause)
 	}
@@ -432,7 +432,7 @@ func TestEveryWayOfNotKnowingTheCauseDropsHowSure(t *testing.T) {
 	}
 }
 
-func TestAFailedSecondTryKeepsTheFirstAnswer(t *testing.T) {
+func TestAFailedSecondTryDoesNotPassAnIncompleteAnswer(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if calls++; calls > 1 {
@@ -445,6 +445,22 @@ func TestAFailedSecondTryKeepsTheFirstAnswer(t *testing.T) {
 	_, err := NewHolmesClient(srv.URL, "m", srv.Client()).Investigate(context.Background(), postAlert())
 	if err == nil {
 		t.Fatal("an incomplete short answer without a report must not count as success")
+	}
+}
+
+func TestAFailedSecondTryKeepsTheFirstAnswer(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls > 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"analysis": "<summary>{\"problem\":\"p\",\"affected\":\"a\",\"cause\":\"c\",\"confidence\":\"high\"}</summary>\n<tool_call>x</tool_call>"})
+	}))
+	defer srv.Close()
+	an, err := NewHolmesClient(srv.URL, "m", srv.Client()).Investigate(context.Background(), postAlert())
+	if err != nil || an.Short == nil || an.Short.Cause != "c" || calls != 2 {
+		t.Fatalf("short=%v calls=%d err=%v", an.Short, calls, err)
 	}
 }
 

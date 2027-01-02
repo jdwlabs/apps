@@ -171,6 +171,11 @@ class LiveTest(unittest.TestCase):
             "## Summary\n\n- Problem: The disk is full.\n- Cause: not found\n\n## Evidence\n\n- Usage was 100%.",
         )
 
+    def test_a_suggestion_of_nothing_gets_no_heading(self):
+        reply = '<summary>{"problem": "The disk is full.", "next_step": "None."}</summary>\n\n## Evidence'
+        _, _, _, _, record = self.run_live({"analysis": reply})
+        self.assertEqual(record["answer"], "## Summary\n\n- Problem: The disk is full.\n\n## Evidence")
+
     def test_context_unknown_key_is_refused_before_anything_is_sent(self):
         code, _, err, asks, _ = self.run_live({"analysis": "x"}, context={self.CASE_ID: {"nmespace": "n"}})
         self.assertEqual((code, asks), (2, []))

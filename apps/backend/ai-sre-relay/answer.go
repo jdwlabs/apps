@@ -40,13 +40,25 @@ func splitShort(s string) (*shortAnswer, string) {
 	}
 	for _, f := range []*string{&short.Problem, &short.Affected, &short.Cause, &short.Confidence, &short.Evidence, &short.Unknown, &short.NextStep} {
 		*f = stripToolOutput(*f)
-		*f = oneLine(orphanToolCallMarkup.ReplaceAllString(toolCallMarkup.ReplaceAllString(*f, ""), ""))
+		*f = trimLines(orphanToolCallMarkup.ReplaceAllString(toolCallMarkup.ReplaceAllString(*f, ""), ""))
 	}
 	rest := arrange(s[:m[0]], s[m[1]:])
 	if short == (shortAnswer{}) {
 		return nil, rest
 	}
 	return &short, rest
+}
+
+// trimLines is oneLine for each line. The breaks stay until the advice filter
+// has read them.
+func trimLines(s string) string {
+	var lines []string
+	for _, line := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune("\n\v\f\r\u0085\u2028\u2029", r) }) {
+		if line = oneLine(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // horizontalRules are the lines a model puts around its parts.
@@ -103,11 +115,11 @@ func (s shortAnswer) ticketText() string {
 		{"Could not find out", s.Unknown},
 	} {
 		if f[1] != "" {
-			b.WriteString("\n- " + f[0] + ": " + f[1])
+			b.WriteString("\n- " + f[0] + ": " + oneLine(f[1]))
 		}
 	}
-	if s.NextStep != "" {
-		b.WriteString("\n\n## The AI's suggestion (not checked)\n\n" + s.NextStep)
+	if !nothing(s.NextStep) {
+		b.WriteString("\n\n## The AI's suggestion (not checked)\n\n" + oneLine(s.NextStep))
 	}
 	return b.String()
 }

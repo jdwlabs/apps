@@ -91,8 +91,10 @@ func annotation(a Alert, name string, limit int) string {
 // host. It is posted bare, so the reader sees where it goes.
 var runbookURL = regexp.MustCompile(`^https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?:[/?#][A-Za-z0-9._~/%#?=&+-]*)?$`)
 
+func safeURL(u string) bool { return len(u) <= maxFallbackURL && runbookURL.MatchString(u) }
+
 func runbook(a Alert) string {
-	if u := a.Annotations["runbook_url"]; len(u) <= maxFallbackURL && runbookURL.MatchString(u) {
+	if u := a.Annotations["runbook_url"]; safeURL(u) {
 		return u
 	}
 	return ""
@@ -127,6 +129,32 @@ func ended(s string) string {
 		s += "."
 	}
 	return discordMarkup.Replace(s)
+}
+
+// ruleText is sentence for the rule's own step, which also keeps the web
+// addresses that a runbook may have.
+func ruleText(s string) string {
+	// Private-use runes hold each kept address through the cleaning.
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Co, r) {
+			return -1
+		}
+		return r
+	}, s)
+	var kept []string
+	s = urlInText.ReplaceAllStringFunc(s, func(m string) string {
+		u := strings.TrimRight(m, `.,;:!?)]>"'`)
+		if !safeURL(u) {
+			return "(link)" + m[len(u):]
+		}
+		kept = append(kept, u)
+		return string(rune(0xE000+len(kept)-1)) + m[len(u):]
+	})
+	s = sentence(s)
+	for i, u := range kept {
+		s = strings.Replace(s, string(rune(0xE000+i)), u, 1)
+	}
+	return s
 }
 
 // levelWord matches the level words and colors of the alert notifications.
@@ -215,24 +243,30 @@ var peopleWords = regexp.MustCompile(`(?i)\b(?:everybody|everyone|anyone|nobody|
 // The only steps a post takes that no rule author wrote. The two that name the
 // model's suggestion are cut after their first sentence when no ticket holds it.
 const (
-	checkWork   = "Next: check whether planned work is running."
-	leaveIt     = "Next: nothing for you, the agents decide."
-	noAnswer    = "Next: nothing for you, the agents look at it by hand."
-	askAgent    = "Next: please ask an agent to look at this. There is no ticket, so nobody else will."
-	andSuggest  = " If not, the ticket has the AI's suggestion."
-	suggested   = " The AI's suggestion is on the ticket."
-	fullTicket  = "\nThe report could not be saved to the ticket."
-	longAction  = "Next: open the runbook. This rule's first step is too long for a post."
-	causeLeft   = "Cause left out: it read like an instruction."
-	orAskAgent  = " If not, ask an agent to look at this: there is no ticket, so nobody else will."
-	noShort     = "The AI gave no short answer."
-	reportThere = " Its report is on the ticket."
-	noUsable    = "The AI gave no usable answer."
+	checkWork  = "Next: check whether planned work is running."
+	leaveIt    = "Next: nothing for you, the agents decide."
+	noAnswer   = "Next: nothing for you, the agents look at it by hand."
+	askAgent   = "Next: please ask an agent to look at this. There is no ticket, so nobody else will."
+	andSuggest = " If not, the ticket has the AI's suggestion."
+	suggested  = " The AI's suggestion is on the ticket."
+	fullTicket = "\nThe report could not be saved to the ticket."
+	// Said in place of a step too long for a post.
+	actionOnTicket  = "read this rule's first step on the ticket. It is too long for a post."
+	actionInRunbook = "open the runbook. This rule's first step is too long for a post."
+	actionAsk       = "ask an agent for this rule's first step. It is too long for a post."
+	actionWarns     = "do not act yet. This rule's first step has warnings too long for a post; ask an agent for it."
+	actionCut       = " (This step is cut short here.)"
+	causeOnTicket   = "Cause: see the ticket."
+	causeUnshown    = "No cause shown here: the AI's text could not be checked."
+	orAskAgent      = " If not, ask an agent to look at this: there is no ticket, so nobody else will."
+	noShort         = "The AI gave no short answer."
+	reportThere     = " Its report is on the ticket."
+	noUsable        = "The AI gave no usable answer."
 )
 
 // nothing reports whether the model filled a field with a word for no content.
 func nothing(s string) bool {
-	switch strings.ToLower(strings.Trim(s, " .")) {
+	switch strings.ToLower(strings.Trim(oneLine(s), " .")) {
 	case "", "none", "nothing", "n/a", "not found", "unknown":
 		return true
 	}
@@ -374,10 +408,12 @@ func (p Post) report(a Alert, pr *PRLink, short *shortAnswer, onTicket, noTicket
 			}
 		}
 		switch {
-		case causeUnknown.MatchString(short.Cause):
+		case causeUnknown.MatchString(oneLine(short.Cause)):
 			found = []string{"Cause not found."}
+		case advises(short.Cause) && onTicket:
+			found = []string{causeOnTicket}
 		case advises(short.Cause):
-			found = []string{causeLeft}
+			found = []string{causeUnshown}
 		default:
 			found = []string{causeLead + fieldSentence(short.Cause, maxCause)}
 			if !dropDoubt && !strings.EqualFold(short.Confidence, "high") {
@@ -392,11 +428,11 @@ func (p Post) report(a Alert, pr *PRLink, short *shortAnswer, onTicket, noTicket
 		if off(a) {
 			next, more = checkWork, andSuggest
 		}
-		if onTicket {
+		if onTicket && !nothing(short.NextStep) {
 			next += more
 		}
 	}
-	next = p.nextStep(a, next, pr, noTicket)
+	next = p.nextStep(a, next, pr, onTicket, noTicket)
 	var lines []string
 	for _, line := range append([]string{levelWord(a) + ": " + problem, p.Growth, who}, append(found, unknown, next)...) {
 		if line != "" {
@@ -410,13 +446,88 @@ func (p Post) report(a Alert, pr *PRLink, short *shortAnswer, onTicket, noTicket
 	return lines
 }
 
-func ruleAction(a Alert) string {
-	return annotation(a, "action", maxFallbackAction)
+func actionTooLong(a Alert) bool {
+	return utf8.RuneCountInString(ruleText(a.Annotations["action"])) > maxFallbackAction
 }
 
-func actionTooLong(a Alert) bool {
-	s := sentence(a.Annotations["action"])
-	return s != "" && utf8.RuneCountInString(s) > maxFallbackAction
+// actionStep is the rule's own step as a post says it, or "" without one. A step
+// is pointed at where it can be read whole, and cut only when it cannot be.
+func actionStep(a Alert, onTicket bool) string {
+	switch {
+	case !actionTooLong(a):
+		return ruleText(a.Annotations["action"])
+	case onTicket:
+		return actionOnTicket
+	case runbook(a) != "":
+		return actionInRunbook
+	default:
+		return cutAction(a.Annotations["action"])
+	}
+}
+
+// actionNote is the part of a ticket that holds a step no post can.
+func actionNote(a Alert) string {
+	if !actionTooLong(a) {
+		return ""
+	}
+	return "This alert rule's first step:\n" + strings.TrimSpace(a.Annotations["action"])
+}
+
+var (
+	sentenceEnd = regexp.MustCompile(`[.!?]+\s+`)
+	warningWord = regexp.MustCompile(`(?i)\b(?:do not|don['’]?t|never|must not|mustn['’]?t|should not|shouldn['’]?t|cannot|can['’]t|avoid)\b`)
+	// A full stop after one of these does not end a sentence.
+	abbreviation = regexp.MustCompile(`(?i)\b(?:e\.g|i\.e|etc|vs)\.\s+$`)
+)
+
+// sentences splits at punctuation only: a rule may wrap a warning over two
+// lines, and half of it could say the opposite.
+func sentences(s string) []string {
+	s = oneLine(s)
+	var out []string
+	start := 0
+	for _, m := range sentenceEnd.FindAllStringIndex(s, -1) {
+		next, _ := utf8.DecodeRuneInString(s[m[1]:])
+		if unicode.IsLower(next) || abbreviation.MatchString(s[:m[1]]) {
+			continue
+		}
+		out, start = append(out, s[start:m[1]]), m[1]
+	}
+	return append(out, s[start:])
+}
+
+// cutAction keeps the opening sentences that fit and every warning, wherever it
+// stands.
+func cutAction(action string) string {
+	all := sentences(action)
+	room := maxFallbackAction
+	warns := make([]bool, len(all))
+	for i, s := range all {
+		if warns[i] = warningWord.MatchString(s); warns[i] {
+			room -= utf8.RuneCountInString(ruleText(s)) + 1
+		}
+	}
+	if room < 0 {
+		return actionWarns
+	}
+	var kept []string
+	opening := true
+	for i, s := range all {
+		s = ruleText(s)
+		if !warns[i] {
+			n := utf8.RuneCountInString(s) + 1
+			if !opening || n > room {
+				opening = false
+				continue
+			}
+			room -= n
+		}
+		kept = append(kept, s)
+	}
+	if len(kept) == 0 {
+		return actionAsk
+	}
+	return strings.Join(kept, " ") + actionCut
 }
 
 // fromAlert says what is wrong in the rule author's words, or by name.
@@ -426,36 +537,33 @@ func (p Post) fromAlert(a Alert, useSummary bool) string {
 			return s
 		}
 	}
+	if p.Ended {
+		return "The alert " + alertName(a) + " fired."
+	}
 	return "The alert " + alertName(a) + " is firing."
 }
 
 // nextStep settles the step against what the relay itself knows. The rule's
-// action is never cut and never dropped.
-func (p Post) nextStep(a Alert, next string, pr *PRLink, noTicket bool) string {
-	action := ruleAction(a)
-	tooLong := actionTooLong(a)
-	switch {
-	case tooLong:
-		next = longAction
-	case action != "":
-		next = "Next: " + action
+// action is never dropped while there is something left to do.
+func (p Post) nextStep(a Alert, next string, pr *PRLink, onTicket, noTicket bool) string {
+	step := actionStep(a, onTicket)
+	if step != "" {
+		next = "Next: " + step
+	}
+	var fix string
+	if pr != nil {
+		fix = " A fix is proposed: " + string(*pr)
 	}
 
 	// Lost data stays lost when its alert stops, so the check is always asked.
 	if p.Lost {
 		switch {
-		case action != "" || tooLong:
-			step := action + " Then check that the data is restored."
-			if tooLong {
-				step = strings.TrimPrefix(longAction, "Next: ") + " Then check that the data is restored."
-			}
-			if pr != nil {
-				step += " A fix is proposed: " + string(*pr)
-			}
+		case step != "":
+			full := step + " Then check that the data is restored." + fix
 			if p.Ended {
-				return "It stopped alerting, but the data may still be lost. " + step
+				return "It stopped alerting, but the data may still be lost. " + capital(full)
 			}
-			return "Next: " + step
+			return "Next: " + full
 		case pr != nil:
 			return "Next: check that the data is restored, and review the fix: " + string(*pr)
 		case p.Ended:
@@ -464,15 +572,11 @@ func (p Post) nextStep(a Alert, next string, pr *PRLink, noTicket bool) string {
 			return "Next: check that the data is restored."
 		}
 	}
-	if pr != nil {
-		switch {
-		case action != "":
-			next = "Next: " + action + " A fix is proposed: " + string(*pr)
-		case tooLong:
-			next = longAction + " A fix is proposed: " + string(*pr)
-		default:
-			next = "Next: review the proposed fix: " + string(*pr)
-		}
+	switch {
+	case pr != nil && step != "":
+		next += fix
+	case pr != nil:
+		next = "Next: review the proposed fix: " + string(*pr)
 	}
 	switch {
 	case p.Ended && pr != nil:
@@ -480,13 +584,18 @@ func (p Post) nextStep(a Alert, next string, pr *PRLink, noTicket bool) string {
 	case p.Ended:
 		return "Nothing to do, it ended by itself."
 	}
-	if noTicket && action == "" && !tooLong {
+	if noTicket && step == "" && pr == nil {
 		if off(a) {
 			return checkWork + orAskAgent
 		}
 		return askAgent
 	}
 	return next
+}
+
+func capital(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 const noTicket = "No ticket could be written."
