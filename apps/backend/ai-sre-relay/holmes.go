@@ -119,7 +119,7 @@ func (c *HolmesClient) Investigate(ctx context.Context, a Alert) (Analysis, erro
 		if err != nil {
 			return Analysis{}, err
 		}
-		clean, serr := sanitizeAnalysis(cr.Analysis)
+		clean, serr := sanitizeAnalysis(stripToolOutput(cr.Analysis))
 		if serr == nil {
 			return Analysis{RootCause: clean, Evidence: toolEvidence(cr.ToolCalls)}, nil
 		}

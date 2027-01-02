@@ -12,7 +12,7 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 UNKNOWN = "unknown"
 
-# The cleaning below mirrors the relay's sanitizeAnalysis; change both together.
+# The cleaning below mirrors the relay's toolout.go and sanitize.go; change them together.
 INVESTIGATE_ATTEMPTS = 2
 # The labels and the annotation that the relay puts in its prompt.
 CONTEXT_KEYS = ("alertname", "severity", "namespace", "pod", "kind", "description")
@@ -20,6 +20,27 @@ TOOL_CALL_MARKUP = re.compile(
     r"<tool_call>.*?(?:</tool_call>|\Z)|<function=.*?(?:</function>|\Z)|<parameter=.*?(?:</parameter>|\Z)", re.DOTALL
 )
 ORPHAN_TOOL_CALL_MARKUP = re.compile(r"</?(?:tool_call|function|parameter)(?:=[^>]*)?>")
+TOOL_EMBED = re.compile(r'<<\s*\{\s*"type"', re.ASCII)
+EMBED_CLOSE = re.compile(r"\s*>>", re.ASCII)
+def _tag_block(opener, closer):
+    return (
+        re.compile(opener, re.ASCII),
+        re.compile(closer, re.ASCII),
+        re.compile(rf"^[ \t]*(?:{opener})\s*[\[{{<]", re.MULTILINE | re.ASCII),
+    )
+
+
+_RESULT_TAGS = "tool_response|tool_result|tool_output|function_calls|function_results"
+BLOCK_TAGS = (
+    _tag_block(r"<invoke\s+name=[^>]*>", r"</invoke>"),
+    _tag_block(rf"<(?:{_RESULT_TAGS})>", rf"</(?:{_RESULT_TAGS})>"),
+    _tag_block(r"<\|tool_calls?(?:_begin)?\|>", r"<\|/tool_calls?\|>|<\|tool_calls?_end\|>"),
+)
+TOOL_TOKEN = re.compile(
+    r"^[ \t]*(?:(?:<\|/?tool[a-z_]*\|>[ \t]*)+|\[/?TOOL_CALLS?\][ \t]*[\[{].*)$", re.MULTILINE | re.ASCII
+)
+CUT_MARK = "\0"
+EMPTY_BULLET = re.compile(r"\s*(?:[-*+]|\d+[.)])?\s*", re.ASCII)
 LEADING_FILLER = re.compile(
     r"\b(let me|i['’]ll|i will|i['’]ve|i have|i['’]m|i am|now i|first,? i|to summarize|here['’]s (a |the |my )?(summary|what i))\b",
     re.IGNORECASE | re.ASCII,
@@ -97,9 +118,69 @@ def _is_filler(paragraph, marker):
     return bool(marker.search(paragraph))
 
 
+def cut_embeds(text):
+    out = []
+    while match := TOOL_EMBED.search(text):
+        brace = text.index("{", match.start())
+        end = -1
+        try:
+            after = json.JSONDecoder().raw_decode(text, brace)[1]
+            if close := EMBED_CLOSE.match(text, after):
+                end = close.end()
+        except ValueError:
+            pass
+        if end < 0:
+            end = text.find("\n", match.start())
+            end = len(text) if end < 0 else end
+        out.append(text[: match.start()] + CUT_MARK)
+        text = text[end:]
+    return "".join(out) + text
+
+
+def cut_blocks(text):
+    for opener, closer, unfinished in BLOCK_TAGS:
+        start = 0
+        while close := closer.search(text, start):
+            openers = list(opener.finditer(text, 0, close.start()))
+            if not openers:
+                start = close.end()
+                continue
+            text = text[: openers[-1].start()] + CUT_MARK + text[close.end() :]
+            start = 0
+        if match := unfinished.search(text):
+            text = text[: match.start()] + CUT_MARK
+    return text
+
+
+def strip_tool_output(text):
+    text = cut_embeds(cut_blocks(text.replace(CUT_MARK, "")))
+    lines = []
+    for line in TOOL_TOKEN.sub(CUT_MARK, text).split("\n"):
+        cut = line.replace(CUT_MARK, "")
+        if cut != line and EMPTY_BULLET.fullmatch(cut):
+            continue
+        lines.append(cut.rstrip(" \t"))
+    return "\n".join(lines)
+
+
+HORIZONTAL_RULES = re.compile(r"^(?:\s*-{3,}[ \t]*(?:\n|\Z))+|(?:\n[ \t]*-{3,}\s*)+\Z", re.ASCII)
+NOTES_HEADING = "## Notes written before the answer"
+
+
+def arrange(before, after):
+    """The report first, then what was said before the short answer."""
+    before, after = (HORIZONTAL_RULES.sub("", part.strip()).strip() for part in (before, after))
+    before = "\n\n".join(p for p in re.split(r"\r?\n[ \t]*\r?\n", before) if not _is_filler(p, LEADING_FILLER))
+    if not before:
+        return after
+    if len(after.encode("utf-8", "surrogatepass")) < len(before.encode("utf-8", "surrogatepass")):
+        return f"{before}\n\n{after}"
+    return f"{after}\n\n{NOTES_HEADING}\n\n{before}"
+
+
 def clean_analysis(raw):
     """What the relay would publish from one reply; empty when it would ask again."""
-    text = TOOL_CALL_MARKUP.sub("", raw.strip()).strip()
+    text = TOOL_CALL_MARKUP.sub("", strip_tool_output(raw).strip()).strip()
     text = ORPHAN_TOOL_CALL_MARKUP.sub("", text).strip()
     if _is_json_tool_call(text):
         return ""
